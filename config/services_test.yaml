@@ -7,6 +7,20 @@ services:
     ai.agent.default:
         class: App\Tests\Mock\StreamingAgent
         public: true
+        arguments:
+            $agentName: 'default'
+
+    ai.agent.kilocode:
+        class: App\Tests\Mock\StreamingAgent
+        public: true
+        arguments:
+            $agentName: 'kilocode'
+
+    ai.agent.opencode:
+        class: App\Tests\Mock\StreamingAgent
+        public: true
+        arguments:
+            $agentName: 'opencode'
 
     App\Ai\OpenRouterModelCatalog:
         autowire: true
@@ -34,3 +48,43 @@ services:
                     {"id":"demo/paid-request","name":"Modèle facturé par demande","pricing":{"prompt":"0","completion":"0","request":"0.01"},"architecture":{"input_modalities":["text"],"output_modalities":["text"]}},
                     {"id":"demo/image","name":"Image","pricing":{"prompt":"0","completion":"0"},"architecture":{"input_modalities":["text"],"output_modalities":["image"]}}
                 ]}
+
+    App\Ai\KiloCodeModelCatalog:
+        autowire: true
+        arguments:
+            $apiKey: 'cle-de-test'
+            $cache: '@test.kilocode.catalog_cache'
+            $httpClient: '@test.kilocode.catalog_client'
+
+    test.kilocode.catalog_cache:
+        class: Symfony\Component\Cache\Adapter\ArrayAdapter
+
+    test.kilocode.catalog_client:
+        class: Symfony\Component\HttpClient\MockHttpClient
+        arguments:
+            $responseFactory: '@test.kilocode.catalog_response'
+
+    test.kilocode.catalog_response:
+        class: Symfony\Component\HttpClient\Response\MockResponse
+        arguments:
+            $body: '{"data":[]}'
+
+    App\Ai\OpenCodeModelCatalog:
+        autowire: true
+        arguments:
+            $apiKey: 'cle-de-test'
+            $cache: '@test.opencode.catalog_cache'
+            $httpClient: '@test.opencode.catalog_client'
+
+    test.opencode.catalog_cache:
+        class: Symfony\Component\Cache\Adapter\ArrayAdapter
+
+    test.opencode.catalog_client:
+        class: Symfony\Component\HttpClient\MockHttpClient
+        arguments:
+            $responseFactory: '@test.opencode.catalog_response'
+
+    test.opencode.catalog_response:
+        class: Symfony\Component\HttpClient\Response\MockResponse
+        arguments:
+            $body: '{"data":[]}'

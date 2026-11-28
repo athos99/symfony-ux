@@ -243,7 +243,6 @@
     font-weight: 700;
     font-size: 0.62rem;
     letter-spacing: 0.14em;
-    text-transform: uppercase;
     border: 1px solid var(--hal-line-strong);
     border-radius: 5px;
     background: linear-gradient(180deg, #f4f7f8, #c3ccd1);

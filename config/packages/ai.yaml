@@ -4,6 +4,16 @@ ai:
         # https://github.com/symfony/ai/tree/main/src/platform#platform-bridges
         openrouter:
             api_key: '%env(OPENROUTER_KEY)%'
+        generic:
+            kilocode:
+                base_url: 'https://ai-gateway.kilo.ai/api/v1/'            # ex. http://localhost:8000/v1
+                api_key: '%env(KILOCODE_KEY)%'              # n'importe quelle valeur si le serveur n'en exige pas
+                completions_path: '/chat/completions'
+            opencode:
+                base_url : 'https://opencode.ai/inference/openai/v1'
+                api_key: '%env(OPENCODE_KEY)%'              # n'importe quelle valeur si le serveur n'en exige pas
+                completions_path: '/chat/completions'
+
     agent:
         # Agent configuration: use the OpenRouter model selected for this project.
         default:
@@ -12,6 +22,30 @@ ai:
                 name: 'openrouter/auto'
                 options:
                     temperature: .6
+            tools:
+                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
+                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
+            max_tool_calls: 6
+            include_sources: true
+        # Second agent, bound to the KiloCode generic platform. The selected
+        # model (prefixed `kilocode/` in the console) overrides `kilo-auto/free`
+        # at call time via the ModelOverrideInputProcessor.
+        kilocode:
+            platform: 'ai.platform.generic.kilocode'
+            model:
+                name: 'kilo-auto/free'
+            tools:
+                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
+                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
+            max_tool_calls: 6
+            include_sources: true
+        # Third agent, bound to the OpenCode generic platform. The selected model
+        # (prefixed `opencode/` in the console) overrides `big-pickle` at call
+        # time via the ModelOverrideInputProcessor.
+        opencode:
+            platform: 'ai.platform.generic.opencode'
+            model:
+                name: 'big-pickle'
             tools:
                 - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
                 - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'

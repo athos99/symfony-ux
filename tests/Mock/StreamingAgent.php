@@ -36,6 +36,16 @@ final class StreamingAgent implements AgentInterface
     public static string|MessageBag|UserMessage|null $lastInput = null;
 
     /**
+     * Nom de l'agent (identifiant de service) ayant traité le dernier appel.
+     */
+    public static ?string $lastAgentName = null;
+
+    public function __construct(
+        private readonly ?string $agentName = null,
+    ) {
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public static function lastOptions(): array
@@ -48,10 +58,16 @@ final class StreamingAgent implements AgentInterface
         return self::$lastInput;
     }
 
+    public static function lastAgentName(): ?string
+    {
+        return self::$lastAgentName;
+    }
+
     public function call(string|MessageBag|UserMessage $input, array $options = []): Execution
     {
         self::$lastOptions = $options;
         self::$lastInput = $input;
+        self::$lastAgentName = $this->agentName;
 
         // Fragments renvoyés « au fil de l'eau » par le faux modèle.
         $fragments = ['Bon', 'jour', ', ', 'monde', ' !'];

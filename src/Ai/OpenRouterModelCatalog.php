@@ -18,6 +18,11 @@ final class OpenRouterModelCatalog extends AbstractOpenRouterModelCatalog
 {
     public const string AUTOMATIC = 'openrouter/auto';
 
+    /**
+     * Libellé affiché en tête de chaque modèle OpenRouter.
+     */
+    private const string LABEL_PREFIX = 'OpenRouter · ';
+
     /** @var array<string, array{label: string, tools: bool}>|null */
     private ?array $choices = null;
 
@@ -117,8 +122,9 @@ final class OpenRouterModelCatalog extends AbstractOpenRouterModelCatalog
             }
 
             $name = $record['name'] ?? null;
+            $label = \is_string($name) && '' !== trim($name) ? trim($name) : $id;
             $choices[$id] = [
-                'label' => \is_string($name) && '' !== trim($name) ? trim($name) : $id,
+                'label' => self::LABEL_PREFIX.$label,
                 'tools' => $this->contains($record['supported_parameters'] ?? null, 'tools'),
             ];
         }

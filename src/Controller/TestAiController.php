@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Agent;
+use App\Ai\KiloCodeModelCatalog;
+use App\Ai\OpenCodeModelCatalog;
 use App\Ai\OpenRouterModelCatalog;
 use Symfony\AI\Agent\AgentInterface;
 use Symfony\AI\Agent\Execution\Update\Progress;
@@ -15,6 +17,7 @@ use Symfony\AI\Platform\Result\Stream\Delta\TextDelta;
 use Symfony\AI\Platform\Result\ToolCall;
 use Symfony\AI\Platform\TokenUsage\TokenUsageInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\EventStreamResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -62,12 +65,12 @@ final class TestAiController extends AbstractController
      * les identifiants et les noms.
      */
     #[Route('/test_ai', name: 'app_test_ai')]
-    public function index(OpenRouterModelCatalog $catalog): Response
+    public function index(OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode): Response
     {
         return $this->render('test_ai/index.html.twig', [
             'agents' => Agent::all(),
             'tools' => self::TOOLS,
-            'models' => $catalog->choices(refresh: true),
+            'models' => $openRouter->choices(refresh: true) + $kiloCode->choices(refresh: true) + $openCode->choices(refresh: true),
         ]);
     }
 
@@ -85,8 +88,15 @@ final class TestAiController extends AbstractController
      * ce qui provoque l'erreur « headers already sent ».
      */
     #[Route('/test_ai/stream', name: 'app_test_ai_stream', methods: ['POST'])]
-    public function streamResponse(Request $request, AgentInterface $default, OpenRouterModelCatalog $catalog): Response
-    {
+    public function streamResponse(
+        Request $request,
+        #[Autowire(service: 'ai.agent.default')] AgentInterface $default,
+        #[Autowire(service: 'ai.agent.kilocode')] AgentInterface $kilocode,
+        #[Autowire(service: 'ai.agent.opencode')] AgentInterface $opencode,
+        OpenRouterModelCatalog $openRouter,
+        KiloCodeModelCatalog $kiloCode,
+        OpenCodeModelCatalog $openCode,
+    ): Response {
         // On lit la demande envoyée par le client (JSON: {"message": "..."}),
         // avec repli sur un champ de formulaire classique.
         $message = $this->extractMessage($request);
@@ -97,8 +107,26 @@ final class TestAiController extends AbstractController
         $data = json_decode($request->getContent(), true);
         $model = (\is_array($data) ? $data['model'] ?? null : null) ?? $request->request->all()['model'] ?? OpenRouterModelCatalog::AUTOMATIC;
         $options = ['stream' => true, 'max_tokens' => 1024, 'temperature' => $temperature, 'tools' => $tools];
+
+        // Le modèle choisi est routé vers l'agent de la plateforme correspondante :
+        // les identifiants préfixés `kilocode/` ou `opencode/` visent l'agent du
+        // fournisseur, les autres l'agent OpenRouter. Le préfixe est retiré avant
+        // l'appel au fournisseur.
+        $aiAgent = $default;
+        $modelOption = $model;
+        if (\is_string($model)) {
+            foreach ([KiloCodeModelCatalog::PREFIX => $kilocode, OpenCodeModelCatalog::PREFIX => $opencode] as $prefix => $gatewayAgent) {
+                if (str_starts_with($model, $prefix)) {
+                    $aiAgent = $gatewayAgent;
+                    $modelOption = substr($model, strlen($prefix));
+                    break;
+                }
+            }
+        }
+
         if (OpenRouterModelCatalog::AUTOMATIC !== $model) {
-            $choice = \is_string($model) ? $catalog->choices()[$model] ?? null : null;
+            $choices = $openRouter->choices() + $kiloCode->choices() + $openCode->choices();
+            $choice = \is_string($model) ? $choices[$model] ?? null : null;
             if (null === $choice) {
                 return $this->json(['error' => 'Ce modèle est indisponible. Rechargez la console ou sélectionnez un autre modèle.'], Response::HTTP_BAD_REQUEST);
             }
@@ -107,7 +135,7 @@ final class TestAiController extends AbstractController
                 return $this->json(['error' => 'Ce modèle ne prend pas en charge les outils. Désactivez-les ou choisissez un autre modèle.'], Response::HTTP_BAD_REQUEST);
             }
 
-            $options['model'] = $model;
+            $options['model'] = $modelOption;
         }
 
         // Agent sélectionné par le frontal (identifiant technique). La description
@@ -149,7 +177,7 @@ final class TestAiController extends AbstractController
         // On neutralise la session le temps du streaming (voir docblock).
         $request->setSession(new Session(new MockArraySessionStorage()));
 
-        return new EventStreamResponse(function () use ($request, $actualSession, $default, $message, $options, $messages, $sessionEnabled) {
+        return new EventStreamResponse(function () use ($request, $actualSession, $aiAgent, $message, $options, $messages, $sessionEnabled) {
             // On restaure la vraie session à l'intérieur du générateur, une fois
             // la réponse partie.
             $request->setSession($actualSession);
@@ -163,7 +191,7 @@ final class TestAiController extends AbstractController
             $accumulated = '';
             $usedTools = [];
             try {
-                $execution = $default->call($messages, $options);
+                $execution = $aiAgent->call($messages, $options);
 
                 $execution->onProgress(static function (Progress $progress) use (&$usedTools): void {
                     $call = $progress->getPayload();

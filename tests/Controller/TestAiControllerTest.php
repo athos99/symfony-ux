@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Agent;
+use App\Ai\KiloCodeModelCatalog;
+use App\Ai\OpenCodeModelCatalog;
 use App\Ai\OpenRouterModelCatalog;
 use App\Tests\Mock\StreamingAgent;
 use Symfony\AI\Platform\Message\Content\Text;
@@ -105,7 +107,7 @@ final class TestAiControllerTest extends WebTestCase
         self::assertSelectorExists('button[aria-label="Modèle suivant"]:not([disabled])');
         self::assertSelectorExists('#ai-model-select option[selected][value="openrouter/auto"]');
         self::assertSame(
-            ['Automatique', 'Aster', 'Vega (gratuit)'],
+            ['Automatique', 'OpenRouter · Aster', 'OpenRouter · Vega (gratuit)'],
             $crawler->filter('#ai-model-select option')->each(static fn (Crawler $option): string => $option->text()),
         );
     }
@@ -161,6 +163,144 @@ final class TestAiControllerTest extends WebTestCase
         self::assertSelectorExists('button[aria-label="Modèle précédent"][disabled]');
         self::assertSelectorExists('button[aria-label="Modèle suivant"][disabled]');
         self::assertSelectorTextContains('.hal-model-picker', 'Seul le mode automatique est disponible.');
+    }
+
+    public function testPageListsKiloCodeFreeTextModelsWithPrefix(): void
+    {
+        $client = self::createClient();
+        self::getContainer()->set(KiloCodeModelCatalog::class, $this->kiloCodeCatalog([
+            ['id' => 'kilo-auto/free', 'name' => 'Auto Free', 'isFree' => true, 'architecture' => ['input_modalities' => ['text'], 'output_modalities' => ['text']], 'supported_parameters' => ['tools']],
+            ['id' => 'demo/paid', 'name' => 'Payant', 'pricing' => ['prompt' => '1', 'completion' => '1'], 'architecture' => ['input_modalities' => ['text'], 'output_modalities' => ['text']]],
+        ]));
+
+        $client->request('GET', '/test_ai');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#ai-model-select option[value="kilocode/kilo-auto/free"]');
+        self::assertSelectorNotExists('#ai-model-select option[value="kilocode/demo/paid"]');
+        self::assertSelectorTextContains('#ai-model-select option[value="kilocode/kilo-auto/free"]', 'Kilo');
+    }
+
+    public function testStreamEndpointRoutesKiloCodeModelToKiloCodeAgent(): void
+    {
+        StreamingAgent::$lastAgentName = null;
+
+        $kernel = self::bootKernel();
+        self::getContainer()->set(KiloCodeModelCatalog::class, $this->kiloCodeCatalog([
+            ['id' => 'kilo-auto/free', 'name' => 'Auto Free', 'isFree' => true, 'architecture' => ['input_modalities' => ['text'], 'output_modalities' => ['text']], 'supported_parameters' => ['tools']],
+        ]));
+
+        $request = Request::create(
+            '/test_ai/stream',
+            'POST',
+            server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['message' => 'Bonjour', 'model' => 'kilocode/kilo-auto/free'], \JSON_THROW_ON_ERROR),
+        );
+
+        $response = $kernel->handle($request);
+        ob_start();
+        $response->sendContent();
+        $body = (string) ob_get_clean();
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('kilocode', StreamingAgent::lastAgentName());
+        self::assertSame('kilo-auto/free', StreamingAgent::lastOptions()['model']);
+        self::assertStringContainsString('"model":'.json_encode('kilo-auto/free', \JSON_THROW_ON_ERROR), $body);
+    }
+
+    public function testStreamEndpointRejectsUnknownKiloCodeModel(): void
+    {
+        $client = self::createClient();
+        self::getContainer()->set(KiloCodeModelCatalog::class, $this->kiloCodeCatalog([]));
+
+        $client->jsonRequest('POST', '/test_ai/stream', ['message' => 'Bonjour', 'model' => 'kilocode/inconnu']);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $payload = json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($payload);
+        self::assertIsString($payload['error']);
+        self::assertStringContainsString('Ce modèle est indisponible.', $payload['error']);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $records
+     */
+    private function kiloCodeCatalog(array $records): KiloCodeModelCatalog
+    {
+        return new KiloCodeModelCatalog(
+            new MockHttpClient(new MockResponse(json_encode(['data' => $records], \JSON_THROW_ON_ERROR))),
+            new ArrayAdapter(),
+            'cle-de-test',
+        );
+    }
+
+    public function testPageListsOpenCodeFreeTextModelsWithPrefix(): void
+    {
+        $client = self::createClient();
+        self::getContainer()->set(OpenCodeModelCatalog::class, $this->openCodeCatalog([
+            ['id' => 'big-pickle', 'name' => 'Big Pickle', 'cost' => ['text' => ['input' => ['price' => 0], 'output' => ['price' => 0]]], 'modalities' => ['input' => ['text'], 'output' => ['text']], 'capabilities' => ['tools' => ['supported' => true]]],
+            ['id' => 'demo/paid', 'name' => 'Payant', 'cost' => ['text' => ['input' => ['price' => 1], 'output' => ['price' => 1]]], 'modalities' => ['input' => ['text'], 'output' => ['text']]],
+        ]));
+
+        $client->request('GET', '/test_ai');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#ai-model-select option[value="opencode/big-pickle"]');
+        self::assertSelectorNotExists('#ai-model-select option[value="opencode/demo/paid"]');
+        self::assertSelectorTextContains('#ai-model-select option[value="opencode/big-pickle"]', 'OpenCode');
+    }
+
+    public function testStreamEndpointRoutesOpenCodeModelToOpenCodeAgent(): void
+    {
+        StreamingAgent::$lastAgentName = null;
+
+        $kernel = self::bootKernel();
+        self::getContainer()->set(OpenCodeModelCatalog::class, $this->openCodeCatalog([
+            ['id' => 'big-pickle', 'name' => 'Big Pickle', 'cost' => ['text' => ['input' => ['price' => 0], 'output' => ['price' => 0]]], 'modalities' => ['input' => ['text'], 'output' => ['text']], 'capabilities' => ['tools' => ['supported' => true]]],
+        ]));
+
+        $request = Request::create(
+            '/test_ai/stream',
+            'POST',
+            server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['message' => 'Bonjour', 'model' => 'opencode/big-pickle'], \JSON_THROW_ON_ERROR),
+        );
+
+        $response = $kernel->handle($request);
+        ob_start();
+        $response->sendContent();
+        $body = (string) ob_get_clean();
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('opencode', StreamingAgent::lastAgentName());
+        self::assertSame('big-pickle', StreamingAgent::lastOptions()['model']);
+        self::assertStringContainsString('"model":'.json_encode('big-pickle', \JSON_THROW_ON_ERROR), $body);
+    }
+
+    public function testStreamEndpointRejectsUnknownOpenCodeModel(): void
+    {
+        $client = self::createClient();
+        self::getContainer()->set(OpenCodeModelCatalog::class, $this->openCodeCatalog([]));
+
+        $client->jsonRequest('POST', '/test_ai/stream', ['message' => 'Bonjour', 'model' => 'opencode/inconnu']);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $payload = json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($payload);
+        self::assertIsString($payload['error']);
+        self::assertStringContainsString('Ce modèle est indisponible.', $payload['error']);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $records
+     */
+    private function openCodeCatalog(array $records): OpenCodeModelCatalog
+    {
+        return new OpenCodeModelCatalog(
+            new MockHttpClient(new MockResponse(json_encode(['data' => $records], \JSON_THROW_ON_ERROR))),
+            new ArrayAdapter(),
+            'cle-de-test',
+        );
     }
 
     /**

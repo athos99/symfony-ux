@@ -23,8 +23,18 @@ services:
         arguments:
             $apiKey: '%env(default::OPENROUTER_KEY)%'
 
+    App\Ai\KiloCodeModelCatalog:
+        arguments:
+            $apiKey: '%env(default::KILOCODE_KEY)%'
+
+    App\Ai\OpenCodeModelCatalog:
+        arguments:
+            $apiKey: '%env(default::OPENCODE_KEY)%'
+
     ai.platform.model_catalog.openrouter: '@App\Ai\OpenRouterModelCatalog'
 
     Symfony\AI\Agent\InputProcessor\ModelOverrideInputProcessor:
         tags:
             - { name: ai.agent.input_processor, agent: ai.agent.default }
+            - { name: ai.agent.input_processor, agent: ai.agent.kilocode }
+            - { name: ai.agent.input_processor, agent: ai.agent.opencode }
