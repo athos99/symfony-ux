@@ -14,7 +14,7 @@ Les chemins s’entendent relativement à la racine de l’application. L’inst
 | `GET` | `/test_stimulus` | `app_test_stimulus` | `200`, titre `Test Stimulus · symfony base` |
 | `GET` | `/test_tailwind` | `app_test_tailwind` | `200`, titre `Test Tailwind · symfony base` |
 | `GET` | `/test_ai` | `app_test_ai` | `200`, titre `Test IA · symfony base` |
-| `POST` | `/test_ai/stream` | `app_test_ai_stream` | `200`, flux `text/event-stream` |
+| `POST` | `/test_ai/stream` | `app_test_ai_stream` | `200`, flux `text/event-stream`, ou `400` si le choix de modèle est invalide |
 | `POST` | `/test_ai/session/clear` | `app_test_ai_session_clear` | `204`, corps vide |
 
 Dans Symfony, les quatre routes qui affichent une page acceptent actuellement toutes les méthodes. Les deux actions IA sont limitées à `POST`. Les routes de diagnostic Symfony appartiennent à l’environnement de développement. [Contrôleurs](../../src/Controller/)
@@ -64,6 +64,8 @@ La page affiche une console `HAL 9000` de style pupitre spatial. Elle utilise un
 | Effacer | Annuler la lecture du flux, vider immédiatement la saisie, le transcript et la sortie intermédiaire. Réinitialiser l’état visuel, la télémétrie et les trois chronomètres du tour. Demander aussi l’effacement de l’historique serveur, même si Session est désactivée. L’agent, les outils, la température, le réglage Session et le temps cumulé restent en place. |
 | Quitter la console | Annuler la lecture du flux et arrêter les minuteurs et animations pilotés par le contrôleur. Les données d’affichage et les réglages sont reconstruits lors d’une nouvelle ouverture. |
 
+Le sélecteur `Modèle OpenRouter` occupe l’ancienne zone des badges dans l’en-tête. Les flèches et la liste déroulante reprennent le dégradé gris et la police des boutons Agent et Tools, avec du texte noir. La position du modèle est affichée au-dessus de son nom. Les deux touches font défiler les modèles en boucle. L’afficheur ouvre aussi une liste déroulante native. Sur petit écran, le sélecteur occupe sa propre ligne dans l’en-tête. `Automatique` est sélectionné à l’ouverture et le choix en cours s’applique au prochain envoi. `Effacer` conserve la sélection. Un modèle sans prise en charge des outils est signalé sous le sélecteur. [Gabarit de la console](../../templates/test_ai/index.html.twig) · [Contrôleur de la console](../../assets/controllers/test-ai_controller.js)
+
 Le transcript est une région `role="log"` nommée `Conversation`. La saisie est nommée `Votre demande`. L’envoi se déclenche par le bouton `Envoyer`. Les raccourcis et les jauges décoratives du pupitre ne sont associés à aucune commande. [Contrôleur de la console](../../assets/controllers/test-ai_controller.js) · [Gabarit de la console](../../templates/test_ai/index.html.twig)
 
 ### Agents et appel au modèle
@@ -77,7 +79,9 @@ L’interface envoie un identifiant d’agent. Le serveur retire les espaces de 
 | `erudit` | Érudit | Jouer un érudit galant, très poli et flatteur, avec un vocabulaire recherché et une écriture inclusive de politesse. Il est prêt à mentir pour plaire. |
 | `poete` | Poète | S’exprimer uniquement en vers. |
 
-Sans agent sélectionné ou avec un identifiant inconnu, utiliser le texte `Tu es un assistant de démonstration. Réponds de façon concise et pédagogique.` Pour reproduire le style des quatre rôles au plus près, reprendre leurs instructions système exactes dans le catalogue. Tous les rôles passent par le même service Symfony AI et le même modèle configuré `openrouter/auto`. L’appel active le streaming, fixe `max_tokens` à `1024` et transmet la température effective du tour. Le routage automatique du fournisseur peut sélectionner un modèle différent à chaque appel. [Catalogue](../../src/Agent.php) · [Contrôleur IA](../../src/Controller/TestAiController.php) · [Configuration OpenRouter](../../config/packages/ai.yaml)
+Sans agent sélectionné ou avec un identifiant inconnu, utiliser le texte `Tu es un assistant de démonstration. Réponds de façon concise et pédagogique.` Pour reproduire le style des quatre rôles au plus près, reprendre leurs instructions système exactes dans le catalogue. Tous les rôles passent par le même service Symfony AI. L’appel active le streaming, fixe `max_tokens` à `1024` et transmet la température effective du tour. En mode `Automatique`, `openrouter/auto` délègue le choix du modèle au fournisseur à chaque appel. [Catalogue des agents](../../src/Agent.php) · [Contrôleur IA](../../src/Controller/TestAiController.php) · [Configuration OpenRouter](../../config/packages/ai.yaml)
+
+À chaque chargement de la console, le serveur consulte directement `GET /api/v1/models/user` avec sa clé OpenRouter. Turbo ne conserve pas la page en cache. Le serveur conserve les modèles qui acceptent et produisent du texte et dont les tarifs d’entrée, de sortie et par requête sont à zéro. Le tarif par requête peut être omis. Les modèles gratuits sont triés par nom après `Automatique`. En mode automatique, OpenRouter applique le tarif du modèle sélectionné. Pour valider un modèle lors de l’envoi d’une demande, le serveur réutilise le catalogue pendant cinq minutes. Si OpenRouter est indisponible, la console propose uniquement le mode automatique. Les envois réutilisent ce résultat de repli pendant trente secondes, et une nouvelle ouverture de la page retente aussitôt la récupération du catalogue. Une clé absente donne également accès au seul mode automatique dans le sélecteur. [Catalogue OpenRouter](../../src/Ai/OpenRouterModelCatalog.php)
 
 ### Outils du modèle
 
@@ -95,13 +99,14 @@ La liste sous la réponse se fonde sur les appels déclenchés par Symfony AI, y
 Envoyer une requête `POST /test_ai/stream` avec `Content-Type: application/json` et `Accept: text/event-stream`. Le serveur accepte aussi les champs de formulaire. Le navigateur envoie les champs suivants. [Contrôleur IA](../../src/Controller/TestAiController.php) · [Client SSE](../../assets/controllers/test-ai_controller.js)
 
 ```json
-{"message":"Bonjour","agent":"standard","session":true,"temperature":0.7,"tools":["wikipedia","web_page"]}
+{"message":"Bonjour","agent":"standard","model":"openrouter/auto","session":true,"temperature":0.7,"tools":["wikipedia","web_page"]}
 ```
 
 | Champ | Règle serveur |
 | --- | --- |
 | `message` | Chaîne UTF-8 dont les espaces de bord sont retirés. Le serveur accepte aujourd’hui une chaîne vide ou un champ absent sans retourner d’erreur de validation. |
 | `agent` | Identifiant texte facultatif. Utiliser `null` pour l’absence de sélection. |
+| `model` | Identifiant facultatif. Une valeur absente ou `null` utilise `openrouter/auto`. Hors mode automatique, le modèle doit figurer dans le catalogue gratuit et prendre en charge les outils si le tour en demande. Une sélection invalide produit un `400` JSON avec un champ `error` avant l’ouverture du flux. |
 | `session` | Envoyer un booléen JSON. Par défaut, `false`. Le code actuel convertit directement une valeur JSON présente en booléen PHP. Pour les formulaires, il utilise le filtre booléen Symfony. |
 | `temperature` | Nombre ou chaîne numérique en JSON. Valeur par défaut `0.7`, bornée à `[0, 2]` côté serveur. Le formulaire est accepté en repli. Le pas du curseur concerne l’interface et le serveur conserve la précision reçue dans les limites. |
 | `tools` | Liste facultative des identifiants sélectionnés. Un champ absent ou de forme invalide désactive tous les outils. Les valeurs inconnues et les doublons sont ignorés. Pour un formulaire, envoyer les identifiants via `tools[]`. |
@@ -124,7 +129,7 @@ L’ordre est `message` zéro à plusieurs fois, puis `usage`, `references` et `
 | Donnée | Portée | Règles |
 | --- | --- | --- |
 | Transcript visible | Mémoire JavaScript de la page | Contient tous les tours affichés sur la page, quel que soit le réglage Session. Un rechargement démarre un transcript vide. |
-| Réglages de la console | Mémoire de la page | Agent actif, outils actifs, mode Session et température sont des réglages du prochain envoi. À l’ouverture, ils reviennent aux valeurs initiales. |
+| Réglages de la console | Mémoire de la page | Agent actif, modèle, outils actifs, mode Session et température sont des réglages du prochain envoi. À l’ouverture, ils reviennent aux valeurs initiales. |
 | Historique envoyé au modèle | Session serveur identifiée par le cookie Symfony | Stocker sous `test_ai.history` une liste ordonnée de paires `{user: string, assistant: string}`. Les entrées mal formées sont ignorées. L’historique est commun aux agents pour une même session HTTP. |
 
 Avec Session activée, le serveur ajoute à chaque requête les paires existantes dans leur ordre d’origine puis enregistre le nouveau tour à la fin de la génération, avant `usage` et `done`. Le code actuel enregistre également une réponse vide ou le message d’erreur produit par le serveur. Avec Session désactivée, le modèle reçoit seulement le prompt système et la demande courante. L’historique déjà stocké reste disponible pour une activation ultérieure, y compris après rechargement avec le même cookie. Il n’existe pas de commande de restauration du transcript visible. Le code ne fixe ni plafond de tours ni durée de conservation distincte de celle de la session PHP.
@@ -164,6 +169,8 @@ Dans le conteneur `php85`, depuis `/var/www/symfony-ux`, installer les dépendan
 | Stimulus et Turbo | Depuis l’accueil, le lien Stimulus fonctionne avec la navigation Turbo. Le texte se révèle progressivement et un changement du curseur relance l’animation. |
 | Galerie | Les composants s’affichent sur mobile et bureau. La réinitialisation native restaure les valeurs initiales du formulaire et l’accordéon ouvre au plus une section. |
 | IA avec double déterministe | Une demande produit cinq `message` dont le texte cumulé final est `Bonjour, monde !`, puis `usage` avec `openrouter/auto`, `12`, `34`, `46`, suivi de `references` et `done`. Le transcript final présente la demande et une seule réponse. |
+| Modèle OpenRouter | Vérifier que le sélecteur apparaît dans l’en-tête à la place des badges et reste utilisable à 375 px. Les commandes reprennent le dégradé et la police d’un bouton Tools au repos, avec du texte noir. Le mode automatique apparaît en premier et les modèles de conversation sont triés par nom. Utiliser les touches et la liste pour changer de modèle, puis vérifier que le flux et la télémétrie du double reflètent le modèle envoyé. Vérifier la liste de repli si le catalogue échoue et l’erreur retournée pour un identifiant inconnu ou un modèle incompatible avec les outils sélectionnés. |
+| Actualisation OpenRouter | Alimenter le cache avec un premier modèle, modifier la réponse du double OpenRouter, puis charger la console. Le sélecteur reflète la nouvelle réponse même si le cache est encore valide. |
 | Outils de la console IA | Activer les deux boutons et vérifier que les deux identifiants sont transmis. Avec le double qui appelle les deux outils, vérifier que leurs libellés et leurs URL cliquables figurent sous la première réponse. Pour un second tour avec Page web activé et aucun appel, vérifier la mention `Aucun outil utilisé` et l’absence de liens sous cette seconde réponse. |
 | Agents et température | Le rôle sélectionné modifie le seul message système du contexte. Un agent inconnu utilise le prompt général. Les valeurs proches et hors bornes arrivent au fournisseur dans l’intervalle `[0, 2]`. |
 | Mémoire | Avec le même cookie, envoyer deux tours en mode Session et vérifier que le second inclut le premier. Désactiver puis réactiver Session. Vérifier que le mode désactivé omet l’historique et que le mode réactivé le réutilise. Appeler l’effacement, vérifier le `204`, puis vérifier que le tour suivant repart d’un contexte vide. |

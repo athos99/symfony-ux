@@ -55,13 +55,14 @@ final class StreamingAgent implements AgentInterface
 
         // Fragments renvoyés « au fil de l'eau » par le faux modèle.
         $fragments = ['Bon', 'jour', ', ', 'monde', ' !'];
+        $model = \is_string($options['model'] ?? null) ? $options['model'] : 'openrouter/auto';
         $toolCalls = match ($options['tools'] ?? []) {
             ['wikipedia_search', 'wikipedia_article', 'scraper'] => ['wikipedia_search', 'wikipedia_article', 'scraper'],
             ['wikipedia_search', 'wikipedia_article'] => ['wikipedia_search'],
             default => [],
         };
 
-        return new Execution(static function () use ($fragments, $toolCalls): \Generator {
+        return new Execution(static function () use ($fragments, $toolCalls, $model): \Generator {
             foreach ($toolCalls as $name) {
                 yield new Progress(Progress::STAGE_TOOL_CALL, 'Appel simulé.', new ToolCall($name, $name));
             }
@@ -80,7 +81,7 @@ final class StreamingAgent implements AgentInterface
                 promptTokens: 12,
                 completionTokens: 34,
                 totalTokens: 46,
-                model: 'openrouter/auto',
+                model: $model,
             ));
             if (\in_array('scraper', $toolCalls, true)) {
                 $result->getMetadata()->add('sources', new SourceCollection([

@@ -19,5 +19,12 @@ services:
     App\:
         resource: "../src/"
 
-    # add more service definitions when explicit configuration is needed
-    # please note that last definitions always *replace* previous ones
+    App\Ai\OpenRouterModelCatalog:
+        arguments:
+            $apiKey: '%env(default::OPENROUTER_KEY)%'
+
+    ai.platform.model_catalog.openrouter: '@App\Ai\OpenRouterModelCatalog'
+
+    Symfony\AI\Agent\InputProcessor\ModelOverrideInputProcessor:
+        tags:
+            - { name: ai.agent.input_processor, agent: ai.agent.default }

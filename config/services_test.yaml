@@ -7,3 +7,30 @@ services:
     ai.agent.default:
         class: App\Tests\Mock\StreamingAgent
         public: true
+
+    App\Ai\OpenRouterModelCatalog:
+        autowire: true
+        arguments:
+            $apiKey: 'cle-de-test'
+            $cache: '@test.openrouter.catalog_cache'
+            $httpClient: '@test.openrouter.catalog_client'
+
+    test.openrouter.catalog_cache:
+        class: Symfony\Component\Cache\Adapter\ArrayAdapter
+
+    test.openrouter.catalog_client:
+        class: Symfony\Component\HttpClient\MockHttpClient
+        arguments:
+            $responseFactory: '@test.openrouter.catalog_response'
+
+    test.openrouter.catalog_response:
+        class: Symfony\Component\HttpClient\Response\MockResponse
+        arguments:
+            $body: >-
+                {"data":[
+                    {"id":"demo/vega:free","name":"Vega (gratuit)","pricing":{"prompt":"0","completion":"0"},"architecture":{"input_modalities":["text"],"output_modalities":["text"]}},
+                    {"id":"demo/aster","name":"Aster","pricing":{"prompt":"0.00","completion":"0","request":"0"},"architecture":{"input_modalities":["text"],"output_modalities":["text"]},"supported_parameters":["tools"]},
+                    {"id":"demo/paid","name":"Modèle payant","pricing":{"prompt":"0","completion":"0.00006"},"architecture":{"input_modalities":["text"],"output_modalities":["text"]}},
+                    {"id":"demo/paid-request","name":"Modèle facturé par demande","pricing":{"prompt":"0","completion":"0","request":"0.01"},"architecture":{"input_modalities":["text"],"output_modalities":["text"]}},
+                    {"id":"demo/image","name":"Image","pricing":{"prompt":"0","completion":"0"},"architecture":{"input_modalities":["text"],"output_modalities":["image"]}}
+                ]}

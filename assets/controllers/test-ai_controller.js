@@ -82,6 +82,10 @@ export default class extends Controller {
         'chronoTotal',
         'chronoSession',
         'model',
+        'modelSelect',
+        'modelPosition',
+        'modelAnnouncement',
+        'modelToolsNotice',
         'tokensIn',
         'tokensOut',
         'speed',
@@ -133,6 +137,8 @@ export default class extends Controller {
         }
         this.renderScreen();
         this.renderTemperatureDisplay(this.temperatureTarget?.value ?? '0.7');
+        this.modelSelectTarget.selectedIndex = 0;
+        this.updateModelDisplay();
     }
 
     disconnect() {
@@ -470,6 +476,28 @@ export default class extends Controller {
         }
     }
 
+    stepModel({ params: { direction } }) {
+        const select = this.modelSelectTarget;
+        const count = select.options.length;
+        select.selectedIndex =
+            (select.selectedIndex + direction + count) % count;
+        this.updateModelDisplay();
+        this.modelAnnouncementTarget.textContent =
+            select.selectedOptions[0].text;
+    }
+
+    updateModelDisplay() {
+        const select = this.modelSelectTarget;
+        const option = select.selectedOptions[0];
+        const count = select.options.length;
+        const digits = Math.max(2, String(count).length);
+        const position = String(select.selectedIndex + 1).padStart(digits, '0');
+
+        select.title = option.text;
+        this.modelPositionTarget.textContent = `${position} / ${String(count).padStart(digits, '0')}`;
+        this.modelToolsNoticeTarget.hidden = option.dataset.tools === 'true';
+    }
+
     /**
      * Envoi de la demande et ouverture du flux SSE.
      */
@@ -539,6 +567,7 @@ export default class extends Controller {
                 body: JSON.stringify({
                     message: request,
                     agent,
+                    model: this.modelSelectTarget.value,
                     session,
                     temperature,
                     tools,
@@ -547,6 +576,16 @@ export default class extends Controller {
             });
 
             if (!response.ok || !response.body) {
+                if (
+                    response.status === 400 &&
+                    response.headers
+                        .get('Content-Type')
+                        ?.startsWith('application/json')
+                ) {
+                    const { error } = await response.json();
+                    throw new Error(error);
+                }
+
                 throw new Error(`Réponse HTTP ${response.status}`);
             }
 

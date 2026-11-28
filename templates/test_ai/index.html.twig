@@ -3,6 +3,7 @@
 {% block title %}Test IA · symfony base{% endblock %}
 
 {% block stylesheets %}
+    <meta name="turbo-cache-control" content="no-cache">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -37,12 +38,53 @@
                 <p class="hal-header__sub">
                     Heuristically programmed ALgorithmic computer
                 </p>
-                <ul class="hal-header__meta" aria-hidden="true">
-                    <li class="hal-chip">DSKY</li>
-                    <li class="hal-chip">GUIDANCE</li>
-                    <li class="hal-chip">TELEMETRY</li>
-                    <li class="hal-chip">LUNAR EAGLE</li>
-                </ul>
+                <div
+                    class="hal-header__meta hal-model-picker hal-caution__item hal-caution__item--model"
+                    role="group"
+                    aria-labelledby="ai-model-label"
+                >
+                    <div class="hal-model-picker__header hal-caution__key">
+                        <label id="ai-model-label" for="ai-model-select">Modèle OpenRouter</label>
+                        <span data-test-ai-target="modelPosition" aria-hidden="true"></span>
+                    </div>
+                    <div class="hal-model-picker__controls">
+                        <button
+                            class="hal-model-picker__control hal-model-picker__button"
+                            type="button"
+                            aria-label="Modèle précédent"
+                            aria-controls="ai-model-select"
+                            data-action="test-ai#stepModel"
+                            data-test-ai-direction-param="-1"
+                            {% if models|length < 2 %}disabled{% endif %}
+                        ><span aria-hidden="true">◀</span></button>
+                        <select
+                            class="hal-model-picker__control hal-model-picker__display"
+                            id="ai-model-select"
+                            data-test-ai-target="modelSelect"
+                            data-action="test-ai#updateModelDisplay"
+                        >
+                            {% for id, model in models %}
+                                <option value="{{ id }}" data-tools="{{ model.tools ? 'true' : 'false' }}"{% if loop.first %} selected{% endif %}>{{ model.label }}</option>
+                            {% endfor %}
+                        </select>
+                        <button
+                            class="hal-model-picker__control hal-model-picker__button"
+                            type="button"
+                            aria-label="Modèle suivant"
+                            aria-controls="ai-model-select"
+                            data-action="test-ai#stepModel"
+                            data-test-ai-direction-param="1"
+                            {% if models|length < 2 %}disabled{% endif %}
+                        ><span aria-hidden="true">▶</span></button>
+                    </div>
+                    <span class="sr-only" role="status" data-test-ai-target="modelAnnouncement"></span>
+                    <p class="hal-model-picker__notice" data-test-ai-target="modelToolsNotice" hidden>
+                        Outils indisponibles pour ce modèle.
+                    </p>
+                    {% if models|length < 2 %}
+                        <p class="hal-model-picker__notice">Seul le mode automatique est disponible.</p>
+                    {% endif %}
+                </div>
 
                 <div class="hal-header__options">
                     {#

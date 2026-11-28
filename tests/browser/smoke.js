@@ -158,11 +158,53 @@ try {
     await page.goto(new URL('test_ai', baseUrl).href, {
         waitUntil: 'networkidle',
     });
+    assert.equal(
+        await page
+            .locator('meta[name="turbo-cache-control"]')
+            .getAttribute('content'),
+        'no-cache',
+    );
+    const modelPicker = page
+        .getByRole('banner')
+        .getByRole('group', { name: 'Modèle OpenRouter' });
+    const model = modelPicker.getByRole('combobox', {
+        name: 'Modèle OpenRouter',
+    });
+    assert.equal(await model.inputValue(), 'openrouter/auto');
+    const previousModel = modelPicker.getByRole('button', {
+        name: 'Modèle précédent',
+    });
+    const nextModel = modelPicker.getByRole('button', {
+        name: 'Modèle suivant',
+    });
+    await previousModel.press('Enter');
+    assert.equal(await model.inputValue(), 'demo/vega:free');
+    await modelPicker
+        .getByText('Outils indisponibles pour ce modèle.')
+        .waitFor();
+    await nextModel.click();
+    assert.equal(await model.inputValue(), 'openrouter/auto');
+    await nextModel.click();
+    assert.equal(await model.inputValue(), 'demo/aster');
+
     const tools = page.getByRole('group', { name: 'Tools' });
     const wikipedia = tools.getByRole('button', { name: 'Wikipédia' });
     const webPage = tools.getByRole('button', { name: 'Page web' });
     assert.equal(await wikipedia.getAttribute('aria-pressed'), 'false');
     assert.equal(await webPage.getAttribute('aria-pressed'), 'false');
+
+    const readControlStyle = (control) => {
+        const { backgroundImage, color, fontFamily, fontSize, fontWeight } =
+            getComputedStyle(control);
+        return { backgroundImage, color, fontFamily, fontSize, fontWeight };
+    };
+    const toolStyle = await webPage.evaluate(readControlStyle);
+    for (const control of [model, previousModel, nextModel]) {
+        assert.deepEqual(await control.evaluate(readControlStyle), {
+            ...toolStyle,
+            color: 'rgb(0, 0, 0)',
+        });
+    }
 
     await wikipedia.click();
     await webPage.click();
@@ -179,6 +221,7 @@ try {
         ),
         send.click(),
     ]);
+    assert.equal(firstTurn.postDataJSON().model, 'demo/aster');
     assert.deepEqual(firstTurn.postDataJSON().tools, ['wikipedia', 'web_page']);
     await conversation.getByText('Bonjour, monde !', { exact: true }).waitFor();
     const answers = conversation.locator('.hal-msg--ai');
@@ -186,6 +229,10 @@ try {
     await firstAnswer
         .getByText('Outils utilisés : Wikipédia, Page web', { exact: true })
         .waitFor();
+    assert.equal(
+        await page.locator('[data-test-ai-target="model"]').textContent(),
+        'demo/aster',
+    );
     for (const url of [
         'https://fr.wikipedia.org/wiki/Berne',
         'https://example.org/',
@@ -197,6 +244,7 @@ try {
     await wikipedia.click();
     assert.equal(await wikipedia.getAttribute('aria-pressed'), 'false');
     assert.equal(await webPage.getAttribute('aria-pressed'), 'true');
+    await model.selectOption('openrouter/auto');
     await prompt.fill('Une autre demande');
     const [secondTurn] = await Promise.all([
         page.waitForRequest((request) =>
@@ -204,6 +252,7 @@ try {
         ),
         send.click(),
     ]);
+    assert.equal(secondTurn.postDataJSON().model, 'openrouter/auto');
     assert.deepEqual(secondTurn.postDataJSON().tools, ['web_page']);
     await conversation
         .getByText('Bonjour, monde !', { exact: true })
@@ -215,6 +264,17 @@ try {
         .waitFor();
     assert.equal(await secondAnswer.getByRole('link').count(), 0);
     assert.equal(await firstAnswer.getByRole('link').count(), 2);
+
+    await page.setViewportSize({ width: 375, height: 800 });
+    await model.scrollIntoViewIfNeeded();
+    const pickerBounds = await modelPicker.boundingBox();
+    assert.ok(
+        pickerBounds &&
+            pickerBounds.x >= 0 &&
+            pickerBounds.x + pickerBounds.width <= 375,
+    );
+    await previousModel.click();
+    assert.equal(await model.inputValue(), 'demo/vega:free');
 
     // Accessibilité : aucune violation axe bloquante (critical/serious).
     await page.goto(baseUrl, { waitUntil: 'networkidle' });

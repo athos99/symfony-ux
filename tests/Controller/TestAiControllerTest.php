@@ -5,10 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Controller;
 
 use App\Agent;
+use App\Ai\OpenRouterModelCatalog;
 use App\Tests\Mock\StreamingAgent;
 use Symfony\AI\Platform\Message\Content\Text;
 use Symfony\AI\Platform\Message\MessageBag;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Session;
@@ -26,6 +31,7 @@ final class TestAiControllerTest extends WebTestCase
         self::assertSelectorTextContains('title', 'symfony base');
     }
 
+    #[\PHPUnit\Framework\Attributes\WithEnvironmentVariable('OPENROUTER_KEY', '')]
     public function testDevelopmentToolbarHidesOnlyGenerationRequestsFromAjaxList(): void
     {
         $kernel = self::bootKernel(['environment' => 'dev', 'debug' => true]);
@@ -89,6 +95,114 @@ final class TestAiControllerTest extends WebTestCase
             'input[data-test-ai-target="temperature"][type="range"][min="0"][max="2"]',
         );
         self::assertSelectorExists('output[data-test-ai-target="temperatureValue"]');
+    }
+
+    public function testPageShowsOnlyFreeChatModelsAlphabeticallyAfterAutomaticMode(): void
+    {
+        $crawler = self::createClient()->request('GET', '/test_ai');
+
+        self::assertSelectorExists('button[aria-label="Modèle précédent"]:not([disabled])');
+        self::assertSelectorExists('button[aria-label="Modèle suivant"]:not([disabled])');
+        self::assertSelectorExists('#ai-model-select option[selected][value="openrouter/auto"]');
+        self::assertSame(
+            ['Automatique', 'Aster', 'Vega (gratuit)'],
+            $crawler->filter('#ai-model-select option')->each(static fn (Crawler $option): string => $option->text()),
+        );
+    }
+
+    public function testPageDisplaysModelPickerInHeaderWithStyledControls(): void
+    {
+        self::createClient()->request('GET', '/test_ai');
+
+        self::assertSelectorExists('.hal-header > .hal-header__meta.hal-model-picker');
+        self::assertSelectorExists('.hal-header__meta select#ai-model-select.hal-model-picker__control');
+        self::assertSelectorCount(2, '.hal-header__meta button.hal-model-picker__control');
+        self::assertSelectorNotExists('.hal-header .hal-chip');
+        self::assertSelectorNotExists('.hal-terminal #ai-model-select');
+    }
+
+    public function testPageRefreshesTheOpenRouterCatalogEvenWhenCached(): void
+    {
+        $client = self::createClient();
+        $model = [
+            'name' => 'Modèle gratuit',
+            'pricing' => ['prompt' => '0', 'completion' => '0'],
+            'architecture' => ['input_modalities' => ['text'], 'output_modalities' => ['text']],
+        ];
+        $httpClient = new MockHttpClient([
+            new MockResponse(json_encode(['data' => [$model + ['id' => 'demo/ancien:free']]], \JSON_THROW_ON_ERROR)),
+            new MockResponse(json_encode(['data' => [$model + ['id' => 'demo/nouveau:free']]], \JSON_THROW_ON_ERROR)),
+        ]);
+        $catalog = new OpenRouterModelCatalog($httpClient, new ArrayAdapter(), 'cle-de-test');
+        self::getContainer()->set(OpenRouterModelCatalog::class, $catalog);
+        self::assertArrayHasKey('demo/ancien:free', $catalog->choices());
+
+        $client->request('GET', '/test_ai');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('meta[name="turbo-cache-control"][content="no-cache"]');
+        self::assertSelectorExists('#ai-model-select option[value="demo/nouveau:free"]');
+        self::assertSelectorNotExists('#ai-model-select option[value="demo/ancien:free"]');
+        self::assertSame(2, $httpClient->getRequestsCount());
+    }
+
+    public function testPageKeepsAutomaticModeWhenTheCatalogIsUnavailable(): void
+    {
+        $client = self::createClient();
+        self::getContainer()->set(OpenRouterModelCatalog::class, new OpenRouterModelCatalog(
+            new MockHttpClient(new MockResponse('', ['http_code' => 503])),
+            new ArrayAdapter(),
+            'cle-de-test',
+        ));
+        $client->request('GET', '/test_ai');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#ai-model-select option:only-child', 'Automatique');
+        self::assertSelectorExists('button[aria-label="Modèle précédent"][disabled]');
+        self::assertSelectorExists('button[aria-label="Modèle suivant"][disabled]');
+        self::assertSelectorTextContains('.hal-model-picker', 'Seul le mode automatique est disponible.');
+    }
+
+    /**
+     * @param non-empty-string $model
+     * @param list<string>     $tools
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith(['demo/aster', ['wikipedia'], false])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['demo/vega:free', [], true])]
+    public function testStreamEndpointUsesSelectedModel(string $model, array $tools, bool $form): void
+    {
+        $kernel = self::bootKernel();
+        $data = ['message' => 'Bonjour', 'model' => $model, 'tools' => $tools];
+        $request = $form
+            ? Request::create('/test_ai/stream', 'POST', $data)
+            : Request::create('/test_ai/stream', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode($data, \JSON_THROW_ON_ERROR));
+
+        $response = $kernel->handle($request);
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        ob_start();
+        $response->sendContent();
+        $body = (string) ob_get_clean();
+
+        self::assertSame($model, StreamingAgent::lastOptions()['model']);
+        self::assertSame($model, self::getContainer()->get(OpenRouterModelCatalog::class)->getModel($model)->getName());
+        self::assertStringContainsString('"model":'.json_encode($model, \JSON_THROW_ON_ERROR), $body);
+    }
+
+    /** @param list<string> $tools */
+    #[\PHPUnit\Framework\Attributes\TestWith(['demo/inconnu', [], 'Ce modèle est indisponible.'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['demo/paid', [], 'Ce modèle est indisponible.'])]
+    #[\PHPUnit\Framework\Attributes\TestWith([['demo/aster'], [], 'Ce modèle est indisponible.'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['demo/vega:free', ['wikipedia'], 'Ce modèle ne prend pas en charge les outils.'])]
+    public function testStreamEndpointRejectsUnavailableModelOptions(mixed $model, array $tools, string $error): void
+    {
+        $client = self::createClient();
+        $client->jsonRequest('POST', '/test_ai/stream', ['message' => 'Bonjour', 'model' => $model, 'tools' => $tools]);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $payload = json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($payload);
+        self::assertIsString($payload['error']);
+        self::assertStringContainsString($error, $payload['error']);
     }
 
     public function testPageRendersAgentSelectorButtons(): void

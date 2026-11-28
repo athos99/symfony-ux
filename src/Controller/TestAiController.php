@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Agent;
+use App\Ai\OpenRouterModelCatalog;
 use Symfony\AI\Agent\AgentInterface;
 use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\Toolbox\Source\SourceCollection;
@@ -61,11 +62,12 @@ final class TestAiController extends AbstractController
      * les identifiants et les noms.
      */
     #[Route('/test_ai', name: 'app_test_ai')]
-    public function index(): Response
+    public function index(OpenRouterModelCatalog $catalog): Response
     {
         return $this->render('test_ai/index.html.twig', [
             'agents' => Agent::all(),
             'tools' => self::TOOLS,
+            'models' => $catalog->choices(refresh: true),
         ]);
     }
 
@@ -83,7 +85,7 @@ final class TestAiController extends AbstractController
      * ce qui provoque l'erreur « headers already sent ».
      */
     #[Route('/test_ai/stream', name: 'app_test_ai_stream', methods: ['POST'])]
-    public function streamResponse(Request $request, AgentInterface $default): EventStreamResponse
+    public function streamResponse(Request $request, AgentInterface $default, OpenRouterModelCatalog $catalog): Response
     {
         // On lit la demande envoyée par le client (JSON: {"message": "..."}),
         // avec repli sur un champ de formulaire classique.
@@ -92,6 +94,21 @@ final class TestAiController extends AbstractController
         // Température du modèle (0.0 → 2.0), bornée côté serveur.
         $temperature = $this->extractTemperature($request);
         $tools = $this->extractTools($request);
+        $data = json_decode($request->getContent(), true);
+        $model = (\is_array($data) ? $data['model'] ?? null : null) ?? $request->request->all()['model'] ?? OpenRouterModelCatalog::AUTOMATIC;
+        $options = ['stream' => true, 'max_tokens' => 1024, 'temperature' => $temperature, 'tools' => $tools];
+        if (OpenRouterModelCatalog::AUTOMATIC !== $model) {
+            $choice = \is_string($model) ? $catalog->choices()[$model] ?? null : null;
+            if (null === $choice) {
+                return $this->json(['error' => 'Ce modèle est indisponible. Rechargez la console ou sélectionnez un autre modèle.'], Response::HTTP_BAD_REQUEST);
+            }
+
+            if ([] !== $tools && !$choice['tools']) {
+                return $this->json(['error' => 'Ce modèle ne prend pas en charge les outils. Désactivez-les ou choisissez un autre modèle.'], Response::HTTP_BAD_REQUEST);
+            }
+
+            $options['model'] = $model;
+        }
 
         // Agent sélectionné par le frontal (identifiant technique). La description
         // (prompt système) est résolue côté serveur à partir de {@see Agent::all()} :
@@ -132,7 +149,7 @@ final class TestAiController extends AbstractController
         // On neutralise la session le temps du streaming (voir docblock).
         $request->setSession(new Session(new MockArraySessionStorage()));
 
-        return new EventStreamResponse(function () use ($request, $actualSession, $default, $message, $temperature, $tools, $messages, $sessionEnabled) {
+        return new EventStreamResponse(function () use ($request, $actualSession, $default, $message, $options, $messages, $sessionEnabled) {
             // On restaure la vraie session à l'intérieur du générateur, une fois
             // la réponse partie.
             $request->setSession($actualSession);
@@ -146,12 +163,7 @@ final class TestAiController extends AbstractController
             $accumulated = '';
             $usedTools = [];
             try {
-                $execution = $default->call($messages, [
-                    'stream' => true,
-                    'max_tokens' => 1024,
-                    'temperature' => $temperature,
-                    'tools' => $tools,
-                ]);
+                $execution = $default->call($messages, $options);
 
                 $execution->onProgress(static function (Progress $progress) use (&$usedTools): void {
                     $call = $progress->getPayload();

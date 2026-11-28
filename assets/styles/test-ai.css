@@ -198,23 +198,15 @@
 }
 
 .hal-header__meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
+    flex: 0 1 21rem;
+    min-width: 0;
+    margin-inline-start: auto;
 }
 
-.hal-chip {
-    padding: 0.18rem 0.55rem;
-    font-family: var(--hal-font-display);
-    font-size: 0.58rem;
-    letter-spacing: 0.14em;
-    color: var(--hal-blue);
-    border: 1px solid var(--hal-blue-soft);
-    border-radius: 3px;
-    background: rgb(47 107 216 / 8%);
+@media (max-width: 760px) {
+    .hal-header__meta {
+        flex-basis: 100%;
+    }
 }
 
 /* --- Commandes de l'en-tête (boutons-poussoirs lumineux) ------------- */
@@ -245,18 +237,13 @@
     margin-right: 0.2rem;
 }
 
-.hal-agent {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-    padding: 0.4rem 0.85rem 0.4rem 0.7rem;
+.hal-agent,
+.hal-model-picker__control {
     font-family: var(--hal-font-display);
     font-weight: 700;
     font-size: 0.62rem;
     letter-spacing: 0.14em;
     text-transform: uppercase;
-    color: var(--hal-muted);
     border: 1px solid var(--hal-line-strong);
     border-radius: 5px;
     background: linear-gradient(180deg, #f4f7f8, #c3ccd1);
@@ -264,6 +251,15 @@
         inset 0 1px 0 #fff,
         0 2px 4px rgb(27 36 41 / 22%);
     cursor: pointer;
+}
+
+.hal-agent {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.4rem 0.85rem 0.4rem 0.7rem;
+    color: var(--hal-muted);
     transition:
         transform 120ms ease,
         filter 120ms ease,
@@ -455,6 +451,66 @@
 
 .hal-caution__value.is-updating {
     animation: hal-value-pop 0.5s ease-out;
+}
+
+.hal-model-picker {
+    color: #000;
+}
+
+.hal-model-picker__header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.2rem 0.5rem;
+    color: inherit;
+    text-transform: uppercase;
+}
+
+.hal-model-picker__header span {
+    font-variant-numeric: tabular-nums;
+}
+
+.hal-model-picker__controls {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) 2rem;
+    gap: 0.25rem;
+}
+
+.hal-model-picker__control {
+    color: inherit;
+}
+
+.hal-model-picker__display {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 0.35rem;
+    color-scheme: light;
+    text-overflow: ellipsis;
+}
+
+.hal-model-picker__button {
+    min-height: 2rem;
+    text-align: center;
+}
+
+.hal-model-picker__button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+.hal-model-picker__button:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.hal-model-picker__controls :focus-visible {
+    outline: 2px solid var(--hal-blue);
+    outline-offset: 1px;
+}
+
+.hal-model-picker__notice {
+    margin: 0.15rem 0 0;
+    font-family: var(--hal-font-display);
+    font-size: 0.62rem;
 }
 
 @keyframes hal-value-pop {
