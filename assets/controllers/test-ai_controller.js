@@ -72,6 +72,7 @@ export default class extends Controller {
         'status',
         'eye',
         'agent',
+        'tool',
         'session',
         'temperature',
         'temperatureValue',
@@ -118,6 +119,9 @@ export default class extends Controller {
         // Agent actif (id du rôle) ou null : sa description est injectée en tête
         // de la requête. Aucun agent n'est actif par défaut.
         this.activeAgent = null;
+        for (const button of this.toolTargets) {
+            button.setAttribute('aria-pressed', 'false');
+        }
         // Mode session : mémorisation serveur des requêtes/réponses (bouton
         // « Session » de l'en-tête). Désactivé par défaut.
         this.sessionActive = false;
@@ -187,6 +191,14 @@ export default class extends Controller {
             const active = button.dataset.agentId === this.activeAgent;
             button.setAttribute('aria-pressed', active ? 'true' : 'false');
         }
+    }
+
+    toggleTool(event) {
+        const button = event.currentTarget;
+        button.setAttribute(
+            'aria-pressed',
+            String(button.getAttribute('aria-pressed') !== 'true'),
+        );
     }
 
     /**
@@ -476,7 +488,8 @@ export default class extends Controller {
         this.usage = null;
         this.renderUsage();
         // Nouveau bloc pour la réponse de l'IA (rendu en Markdown, coloré ambre).
-        this.blocks.push({ role: 'ai', text: '' });
+        const answer = { role: 'ai', text: '', references: null };
+        this.blocks.push(answer);
         this.renderScreen();
 
         const output = document.getElementById('ai-output');
@@ -510,6 +523,9 @@ export default class extends Controller {
         // serveur d'inclure l'historique mémorisé et d'enregistrer ce tour.
         const agent = this.activeAgent;
         const session = this.sessionActive;
+        const tools = this.toolTargets
+            .filter((button) => button.getAttribute('aria-pressed') === 'true')
+            .map((button) => button.dataset.toolId);
 
         this.abortController = new AbortController();
 
@@ -525,6 +541,7 @@ export default class extends Controller {
                     agent,
                     session,
                     temperature,
+                    tools,
                 }),
                 signal: this.abortController.signal,
             });
@@ -533,7 +550,7 @@ export default class extends Controller {
                 throw new Error(`Réponse HTTP ${response.status}`);
             }
 
-            await this.consume(response.body);
+            await this.consume(response.body, answer);
         } catch (error) {
             if (error.name !== 'AbortError') {
                 this.setStatus(`Erreur : ${error.message}`);
@@ -551,7 +568,7 @@ export default class extends Controller {
     /**
      * Lecture du flux SSE et rendu de chaque Turbo Stream.
      */
-    async consume(body) {
+    async consume(body, answer) {
         const reader = body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
@@ -569,7 +586,7 @@ export default class extends Controller {
             while (boundary !== -1) {
                 const rawEvent = buffer.slice(0, boundary);
                 buffer = buffer.slice(boundary + 2);
-                await this.processEvent(rawEvent);
+                await this.processEvent(rawEvent, answer);
                 boundary = buffer.indexOf('\n\n');
             }
         }
@@ -578,7 +595,11 @@ export default class extends Controller {
     /**
      * Traite un événement SSE brut (bloc « event: …\ndata: … »).
      */
-    async processEvent(rawEvent) {
+    async processEvent(rawEvent, answer) {
+        if (this.blocks.at(-1) !== answer) {
+            return;
+        }
+
         let event = 'message';
         const dataLines = [];
 
@@ -614,6 +635,12 @@ export default class extends Controller {
                 this.usage = null;
             }
             this.renderUsage();
+            return;
+        }
+
+        if (event === 'references') {
+            answer.references = JSON.parse(data);
+            this.renderScreen();
             return;
         }
 
@@ -688,15 +715,54 @@ export default class extends Controller {
         if (!this.hasScreenTarget) {
             return;
         }
-        this.screenTarget.innerHTML = this.blocks
-            .map((block) => {
-                if (block.role === 'user') {
-                    return `<div class="hal-msg hal-msg--user">${escapeHtml(block.text)}</div>`;
-                }
-                return `<div class="hal-msg hal-msg--ai">${marked.parse(block.text)}</div>`;
-            })
-            .join('');
+        const messages = this.blocks.map((block) => {
+            const message = document.createElement('div');
+            message.className = `hal-msg hal-msg--${block.role}`;
+            if (block.role === 'user') {
+                message.textContent = block.text;
+                return message;
+            }
+
+            message.innerHTML = marked.parse(block.text);
+            if (block.references) {
+                message.append(this.renderReferences(block.references));
+            }
+            return message;
+        });
+        this.screenTarget.replaceChildren(...messages);
         this.scrollScreenToBottom();
+    }
+
+    renderReferences({ tools, urls }) {
+        const references = document.createElement('div');
+        references.className = 'hal-msg__references';
+
+        const usage = document.createElement('p');
+        usage.textContent = tools.length
+            ? `Outils utilisés : ${tools.join(', ')}`
+            : 'Aucun outil utilisé';
+        references.append(usage);
+
+        if (urls.length) {
+            const label = document.createElement('p');
+            label.textContent = 'Références';
+            const list = document.createElement('ul');
+            for (const url of urls) {
+                const link = document.createElement('a');
+                link.href = url;
+                link.textContent = url;
+                const item = document.createElement('li');
+                item.append(link);
+                list.append(item);
+            }
+            references.append(label, list);
+        } else if (tools.length) {
+            const empty = document.createElement('p');
+            empty.textContent = 'Aucune URL de référence disponible';
+            references.append(empty);
+        }
+
+        return references;
     }
 
     /**

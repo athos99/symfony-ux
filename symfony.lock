@@ -110,6 +110,30 @@
             "ref": "304a1318266967fa194ba62b139ee80637479bdf"
         }
     },
+    "symfony/ai-scraper-tool": {
+        "version": "0.15",
+        "recipe": {
+            "repo": "github.com/symfony/recipes",
+            "branch": "main",
+            "version": "0.1",
+            "ref": "d5835512c629bb436e7d9c5f82156d0f03ff6e36"
+        },
+        "files": [
+            "config/packages/ai_scraper_tool.yaml"
+        ]
+    },
+    "symfony/ai-wikipedia-tool": {
+        "version": "0.15",
+        "recipe": {
+            "repo": "github.com/symfony/recipes",
+            "branch": "main",
+            "version": "0.1",
+            "ref": "56c57f9b4a7a2353bdc6df287944722c09f414b2"
+        },
+        "files": [
+            "config/packages/ai_wikipedia_tool.yaml"
+        ]
+    },
     "symfony/console": {
         "version": "8.1",
         "recipe": {

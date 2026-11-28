@@ -155,6 +155,67 @@ try {
         `La navigation Turbo doit atteindre /test_stimulus (URL courante : ${page.url()}).`,
     );
 
+    await page.goto(new URL('test_ai', baseUrl).href, {
+        waitUntil: 'networkidle',
+    });
+    const tools = page.getByRole('group', { name: 'Tools' });
+    const wikipedia = tools.getByRole('button', { name: 'Wikipédia' });
+    const webPage = tools.getByRole('button', { name: 'Page web' });
+    assert.equal(await wikipedia.getAttribute('aria-pressed'), 'false');
+    assert.equal(await webPage.getAttribute('aria-pressed'), 'false');
+
+    await wikipedia.click();
+    await webPage.click();
+    assert.equal(await wikipedia.getAttribute('aria-pressed'), 'true');
+    assert.equal(await webPage.getAttribute('aria-pressed'), 'true');
+
+    const prompt = page.getByRole('textbox', { name: 'Votre demande' });
+    const send = page.getByRole('button', { name: 'Envoyer' });
+    const conversation = page.getByRole('log', { name: 'Conversation' });
+    await prompt.fill('Bonjour');
+    const [firstTurn] = await Promise.all([
+        page.waitForRequest((request) =>
+            request.url().endsWith('/test_ai/stream'),
+        ),
+        send.click(),
+    ]);
+    assert.deepEqual(firstTurn.postDataJSON().tools, ['wikipedia', 'web_page']);
+    await conversation.getByText('Bonjour, monde !', { exact: true }).waitFor();
+    const answers = conversation.locator('.hal-msg--ai');
+    const firstAnswer = answers.nth(0);
+    await firstAnswer
+        .getByText('Outils utilisés : Wikipédia, Page web', { exact: true })
+        .waitFor();
+    for (const url of [
+        'https://fr.wikipedia.org/wiki/Berne',
+        'https://example.org/',
+    ]) {
+        const link = firstAnswer.getByRole('link', { name: url, exact: true });
+        assert.equal(await link.getAttribute('href'), url);
+    }
+
+    await wikipedia.click();
+    assert.equal(await wikipedia.getAttribute('aria-pressed'), 'false');
+    assert.equal(await webPage.getAttribute('aria-pressed'), 'true');
+    await prompt.fill('Une autre demande');
+    const [secondTurn] = await Promise.all([
+        page.waitForRequest((request) =>
+            request.url().endsWith('/test_ai/stream'),
+        ),
+        send.click(),
+    ]);
+    assert.deepEqual(secondTurn.postDataJSON().tools, ['web_page']);
+    await conversation
+        .getByText('Bonjour, monde !', { exact: true })
+        .nth(1)
+        .waitFor();
+    const secondAnswer = answers.nth(1);
+    await secondAnswer
+        .getByText('Aucun outil utilisé', { exact: true })
+        .waitFor();
+    assert.equal(await secondAnswer.getByRole('link').count(), 0);
+    assert.equal(await firstAnswer.getByRole('link').count(), 2);
+
     // Accessibilité : aucune violation axe bloquante (critical/serious).
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     const axeResults = await new AxeBuilder({ page })

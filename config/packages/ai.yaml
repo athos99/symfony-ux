@@ -12,5 +12,9 @@ ai:
                 name: 'openrouter/auto'
                 options:
                     temperature: .6
+            tools:
+                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
+                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
+            max_tool_calls: 6
             include_sources: true
     store:

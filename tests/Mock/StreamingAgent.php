@@ -8,10 +8,13 @@ use Symfony\AI\Agent\AgentInterface;
 use Symfony\AI\Agent\Execution\Execution;
 use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\Execution\Update\Result as ResultUpdate;
+use Symfony\AI\Agent\Toolbox\Source\Source;
+use Symfony\AI\Agent\Toolbox\Source\SourceCollection;
 use Symfony\AI\Platform\Message\MessageBag;
 use Symfony\AI\Platform\Message\UserMessage;
 use Symfony\AI\Platform\Result\Stream\Delta\TextDelta;
 use Symfony\AI\Platform\Result\TextResult;
+use Symfony\AI\Platform\Result\ToolCall;
 use Symfony\AI\Platform\TokenUsage\TokenUsage;
 
 /**
@@ -52,8 +55,17 @@ final class StreamingAgent implements AgentInterface
 
         // Fragments renvoyés « au fil de l'eau » par le faux modèle.
         $fragments = ['Bon', 'jour', ', ', 'monde', ' !'];
+        $toolCalls = match ($options['tools'] ?? []) {
+            ['wikipedia_search', 'wikipedia_article', 'scraper'] => ['wikipedia_search', 'wikipedia_article', 'scraper'],
+            ['wikipedia_search', 'wikipedia_article'] => ['wikipedia_search'],
+            default => [],
+        };
 
-        return new Execution(static function () use ($fragments): \Generator {
+        return new Execution(static function () use ($fragments, $toolCalls): \Generator {
+            foreach ($toolCalls as $name) {
+                yield new Progress(Progress::STAGE_TOOL_CALL, 'Appel simulé.', new ToolCall($name, $name));
+            }
+
             $text = '';
             foreach ($fragments as $fragment) {
                 $text .= $fragment;
@@ -70,6 +82,14 @@ final class StreamingAgent implements AgentInterface
                 totalTokens: 46,
                 model: 'openrouter/auto',
             ));
+            if (\in_array('scraper', $toolCalls, true)) {
+                $result->getMetadata()->add('sources', new SourceCollection([
+                    new Source('Berne', 'https://fr.wikipedia.org/wiki/Berne', 'Article sur Berne.'),
+                    new Source('Page de test', 'https://example.org/', 'Contenu de la page.'),
+                    new Source('Même page', 'https://example.org/', 'Contenu de la page.'),
+                    new Source('Référence non web', 'file:///var/data', ''),
+                ]));
+            }
 
             yield new ResultUpdate($result);
         }, true);

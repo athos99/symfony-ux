@@ -44,7 +44,6 @@
                     <li class="hal-chip">LUNAR EAGLE</li>
                 </ul>
 
-                {# Les cadres « AGENT » et « OPTION » partagent la même ligne. #}
                 <div class="hal-header__options">
                     {#
                         Cadre « AGENT » : chaque bouton correspond à un rôle prédéfini
@@ -64,6 +63,20 @@
                                 data-action="click->test-ai#selectAgent"
                                 aria-pressed="false"
                             >{{ agent.name }}</button>
+                        {% endfor %}
+                    </div>
+
+                    <div class="hal-agents" role="group" aria-labelledby="ai-tools-label">
+                        <span class="hal-agents__label" id="ai-tools-label">Tools</span>
+                        {% for id, tool in tools %}
+                            <button
+                                type="button"
+                                class="hal-agent"
+                                data-test-ai-target="tool"
+                                data-tool-id="{{ id }}"
+                                data-action="click->test-ai#toggleTool"
+                                aria-pressed="false"
+                            >{{ tool.label }}</button>
                         {% endfor %}
                     </div>
 

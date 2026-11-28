@@ -6,9 +6,12 @@ namespace App\Controller;
 
 use App\Agent;
 use Symfony\AI\Agent\AgentInterface;
+use Symfony\AI\Agent\Execution\Update\Progress;
+use Symfony\AI\Agent\Toolbox\Source\SourceCollection;
 use Symfony\AI\Platform\Message\Message;
 use Symfony\AI\Platform\Message\MessageBag;
 use Symfony\AI\Platform\Result\Stream\Delta\TextDelta;
+use Symfony\AI\Platform\Result\ToolCall;
 use Symfony\AI\Platform\TokenUsage\TokenUsageInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\EventStreamResponse;
@@ -45,6 +48,11 @@ final class TestAiController extends AbstractController
      */
     private const string SESSION_KEY = 'test_ai.history';
 
+    private const array TOOLS = [
+        'wikipedia' => ['label' => 'Wikipédia', 'names' => ['wikipedia_search', 'wikipedia_article']],
+        'web_page' => ['label' => 'Page web', 'names' => ['scraper']],
+    ];
+
     /**
      * Page de la démo : affiche le terminal de chat.
      *
@@ -57,6 +65,7 @@ final class TestAiController extends AbstractController
     {
         return $this->render('test_ai/index.html.twig', [
             'agents' => Agent::all(),
+            'tools' => self::TOOLS,
         ]);
     }
 
@@ -82,6 +91,7 @@ final class TestAiController extends AbstractController
 
         // Température du modèle (0.0 → 2.0), bornée côté serveur.
         $temperature = $this->extractTemperature($request);
+        $tools = $this->extractTools($request);
 
         // Agent sélectionné par le frontal (identifiant technique). La description
         // (prompt système) est résolue côté serveur à partir de {@see Agent::all()} :
@@ -122,7 +132,7 @@ final class TestAiController extends AbstractController
         // On neutralise la session le temps du streaming (voir docblock).
         $request->setSession(new Session(new MockArraySessionStorage()));
 
-        return new EventStreamResponse(function () use ($request, $actualSession, $default, $message, $temperature, $messages, $sessionEnabled) {
+        return new EventStreamResponse(function () use ($request, $actualSession, $default, $message, $temperature, $tools, $messages, $sessionEnabled) {
             // On restaure la vraie session à l'intérieur du générateur, une fois
             // la réponse partie.
             $request->setSession($actualSession);
@@ -134,12 +144,29 @@ final class TestAiController extends AbstractController
             // telle quelle au modèle (option standard de Symfony AI).
             $execution = null;
             $accumulated = '';
+            $usedTools = [];
             try {
                 $execution = $default->call($messages, [
                     'stream' => true,
                     'max_tokens' => 1024,
                     'temperature' => $temperature,
+                    'tools' => $tools,
                 ]);
+
+                $execution->onProgress(static function (Progress $progress) use (&$usedTools): void {
+                    $call = $progress->getPayload();
+                    if (Progress::STAGE_TOOL_CALL !== $progress->getStage() || !$call instanceof ToolCall) {
+                        return;
+                    }
+
+                    foreach (self::TOOLS as $id => $tool) {
+                        if (\in_array($call->getName(), $tool['names'], true)) {
+                            $usedTools[$id] = $tool['label'];
+
+                            return;
+                        }
+                    }
+                });
 
                 foreach ($execution->asStream() as $delta) {
                     // On ne s'intéresse qu'aux fragments de texte (et non aux
@@ -187,7 +214,8 @@ final class TestAiController extends AbstractController
             // reçus = complétion). Ces métadonnées sont agrégées par la plateforme
             // pendant la consommation du flux et exposées via getMetadata(). Le client
             // en déduit le débit (tokens reçus par seconde) à partir de ses chronomètres.
-            $tokenUsage = $execution?->getMetadata()->get('token_usage');
+            $metadata = $execution?->getMetadata();
+            $tokenUsage = $metadata?->get('token_usage');
             yield new ServerEvent((string) json_encode([
                 'model' => $tokenUsage instanceof TokenUsageInterface ? $tokenUsage->getModel() : null,
                 'prompt' => $tokenUsage instanceof TokenUsageInterface ? $tokenUsage->getPromptTokens() : null,
@@ -195,12 +223,40 @@ final class TestAiController extends AbstractController
                 'total' => $tokenUsage instanceof TokenUsageInterface ? $tokenUsage->getTotalTokens() : null,
             ]), 'usage');
 
+            yield new ServerEvent(json_encode([
+                'tools' => array_values($usedTools),
+                'urls' => $this->referenceUrls($metadata?->get('sources')),
+            ], \JSON_THROW_ON_ERROR | \JSON_INVALID_UTF8_SUBSTITUTE), 'references');
+
             // Événement final : marque la fin du streaming côté client.
             yield new ServerEvent(
                 $this->renderBlockView('test_ai/_stream.html.twig', 'end', []),
                 'done',
             );
         });
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function referenceUrls(mixed $sources): array
+    {
+        if (!$sources instanceof SourceCollection) {
+            return [];
+        }
+
+        $urls = [];
+        foreach ($sources as $source) {
+            $url = $source->getReference();
+            $parts = parse_url($url);
+            if (isset($parts['host'], $parts['scheme'])
+                && \in_array(strtolower($parts['scheme']), ['http', 'https'], true)
+                && !isset($parts['user'])) {
+                $urls[] = $url;
+            }
+        }
+
+        return array_values(array_unique($urls));
     }
 
     /**
@@ -249,6 +305,27 @@ final class TestAiController extends AbstractController
         $agent = $request->request->get('agent');
 
         return \is_string($agent) && '' !== $agent ? $agent : null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function extractTools(Request $request): array
+    {
+        $data = json_decode($request->getContent(), true);
+        $selected = (\is_array($data) ? $data['tools'] ?? null : null) ?? $request->request->all()['tools'] ?? [];
+        if (!\is_array($selected) || !array_is_list($selected)) {
+            return [];
+        }
+
+        $names = [];
+        foreach (self::TOOLS as $id => $tool) {
+            if (\in_array($id, $selected, true)) {
+                $names = [...$names, ...$tool['names']];
+            }
+        }
+
+        return $names;
     }
 
     /**

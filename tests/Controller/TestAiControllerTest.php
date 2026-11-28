@@ -26,6 +26,26 @@ final class TestAiControllerTest extends WebTestCase
         self::assertSelectorTextContains('title', 'symfony base');
     }
 
+    public function testDevelopmentToolbarHidesOnlyGenerationRequestsFromAjaxList(): void
+    {
+        $kernel = self::bootKernel(['environment' => 'dev', 'debug' => true]);
+        $page = $kernel->handle(Request::create('/test_ai'));
+        $stream = $kernel->handle(Request::create('/test_ai/stream', 'POST'));
+
+        self::assertNotNull($stream->headers->get('X-Debug-Token'));
+        $content = $page->getContent();
+        self::assertIsString($content);
+        self::assertSame(1, preg_match('/url\.match\(new RegExp\(("[^"]+")\)\)/', $content, $matches));
+        $excludedPaths = json_decode($matches[1], flags: \JSON_THROW_ON_ERROR);
+        self::assertIsString($excludedPaths);
+        $pattern = '~'.$excludedPaths.'~';
+
+        self::assertMatchesRegularExpression($pattern, '/test_ai/stream');
+        self::assertMatchesRegularExpression($pattern, '/symfony-ux/public/test_ai/stream');
+        self::assertMatchesRegularExpression($pattern, '/_wdt/000965');
+        self::assertDoesNotMatchRegularExpression($pattern, '/test_ai/session/clear');
+    }
+
     public function testPageRendersTerminalAndStimulusController(): void
     {
         $client = self::createClient();
@@ -113,6 +133,22 @@ final class TestAiControllerTest extends WebTestCase
         self::assertSelectorTextContains(
             'button[data-test-ai-target="session"]',
             'Session',
+        );
+    }
+
+    public function testPageRendersToolButtonsInHeader(): void
+    {
+        $client = self::createClient();
+        $client->request('GET', '/test_ai');
+
+        self::assertSelectorTextSame('header #ai-tools-label', 'Tools');
+        self::assertSelectorTextSame(
+            'header [aria-labelledby="ai-tools-label"] button[data-tool-id="wikipedia"][aria-pressed="false"]',
+            'Wikipédia',
+        );
+        self::assertSelectorTextSame(
+            'header [aria-labelledby="ai-tools-label"] button[data-tool-id="web_page"][aria-pressed="false"]',
+            'Page web',
         );
     }
 
@@ -253,6 +289,46 @@ final class TestAiControllerTest extends WebTestCase
         yield 'borne basse dépassée' => [-1.0, 0.0];
     }
 
+    /**
+     * @param list<string> $expected
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('toolsProvider')]
+    public function testStreamEndpointExposesOnlySelectedTools(mixed $input, array $expected, bool $form = false): void
+    {
+        $kernel = self::bootKernel();
+        $request = $form
+            ? Request::create('/test_ai/stream', 'POST', ['message' => 'Bonjour', 'tools' => $input])
+            : Request::create(
+                '/test_ai/stream',
+                'POST',
+                server: ['CONTENT_TYPE' => 'application/json'],
+                content: json_encode(['message' => 'Bonjour', 'tools' => $input], \JSON_THROW_ON_ERROR),
+            );
+
+        $response = $kernel->handle($request);
+        ob_start();
+        $response->sendContent();
+        ob_end_clean();
+
+        self::assertSame($expected, StreamingAgent::lastOptions()['tools']);
+    }
+
+    /**
+     * @return iterable<string, array{0: mixed, 1: list<string>, 2?: bool}>
+     */
+    public static function toolsProvider(): iterable
+    {
+        yield 'aucun outil' => [[], []];
+        yield 'Wikipédia seule' => [['wikipedia'], ['wikipedia_search', 'wikipedia_article']];
+        yield 'page web seule' => [['web_page'], ['scraper']];
+        yield 'outils combinés' => [
+            ['web_page', 'wikipedia', 'wikipedia', 'wikipedia_article', ['type' => 'function']],
+            ['wikipedia_search', 'wikipedia_article', 'scraper'],
+        ];
+        yield 'valeur non valide' => ['web_page', []];
+        yield 'formulaire' => [['web_page', 'inconnu'], ['scraper'], true];
+    }
+
     public function testStreamEndpointReturnsServerSentEvents(): void
     {
         // EventStreamResponse est une StreamedResponse que le client WebTestCase ne
@@ -282,6 +358,7 @@ final class TestAiControllerTest extends WebTestCase
         self::assertStringContainsString('event: done', $body);
         self::assertStringContainsString('turbo-stream', $body);
         self::assertStringContainsString('Bonjour, monde !', $body);
+        self::assertSame([], StreamingAgent::lastOptions()['tools']);
     }
 
     public function testStreamEndpointEmitsUsageTelemetry(): void
@@ -321,6 +398,34 @@ final class TestAiControllerTest extends WebTestCase
         self::assertSame(12, $usage['prompt']);
         self::assertSame(34, $usage['completion']);
         self::assertSame(46, $usage['total']);
+    }
+
+    /**
+     * @param list<string> $selected
+     * @param list<string> $used
+     * @param list<string> $urls
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith([
+        ['wikipedia', 'web_page'],
+        ['Wikipédia', 'Page web'],
+        ['https://fr.wikipedia.org/wiki/Berne', 'https://example.org/'],
+    ])]
+    #[\PHPUnit\Framework\Attributes\TestWith([['web_page'], [], []])]
+    #[\PHPUnit\Framework\Attributes\TestWith([['wikipedia'], ['Wikipédia'], []])]
+    public function testStreamEndpointReportsToolCallsAndReferenceUrls(array $selected, array $used, array $urls): void
+    {
+        $kernel = self::bootKernel();
+        $request = Request::create('/test_ai/stream', 'POST', ['message' => 'Bonjour', 'tools' => $selected]);
+        $response = $kernel->handle($request);
+        ob_start();
+        $response->sendContent();
+        $body = (string) ob_get_clean();
+
+        self::assertSame(1, preg_match('/event: references\ndata: ([^\n]+)\n\nevent: done\n/', $body, $matches));
+        self::assertSame(
+            ['tools' => $used, 'urls' => $urls],
+            json_decode($matches[1], true, flags: \JSON_THROW_ON_ERROR),
+        );
     }
 
     public function testStreamEndpointIncludesSessionHistoryInContext(): void

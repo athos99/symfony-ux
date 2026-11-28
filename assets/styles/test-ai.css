@@ -217,9 +217,7 @@
     background: rgb(47 107 216 / 8%);
 }
 
-/* --- Sélecteur d'agent (boutons-poussoirs lumineux HAL 2000) --------- */
-/* Rangée des cadres « AGENT » et « OPTION » : les deux cadres partagent la
-   même ligne (flex) afin d'optimiser la hauteur de l'en-tête. */
+/* --- Commandes de l'en-tête (boutons-poussoirs lumineux) ------------- */
 .hal-header__options {
     flex-basis: 100%;
     display: flex;
@@ -242,6 +240,7 @@
     font-family: var(--hal-font-display);
     font-size: 0.56rem;
     letter-spacing: 0.2em;
+    text-transform: uppercase;
     color: var(--hal-muted);
     margin-right: 0.2rem;
 }
@@ -1096,6 +1095,15 @@
     /* Le HTML Markdown contient des retours à la ligne entre les blocs : on
        les laisse se réduire (normal) pour ne pas créer d'espaces verticaux. */
     white-space: normal;
+}
+
+.hal-msg__references {
+    margin-top: 0.6em;
+    padding-top: 0.4em;
+    border-top: 1px solid rgb(125 255 176 / 35%);
+    font-size: 0.85em;
+    text-shadow: none;
+    overflow-wrap: anywhere;
 }
 
 /* Rendu Markdown à l'intérieur des réponses IA. */

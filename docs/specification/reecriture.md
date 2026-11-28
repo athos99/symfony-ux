@@ -19,6 +19,8 @@ Les chemins s’entendent relativement à la racine de l’application. L’inst
 
 Dans Symfony, les quatre routes qui affichent une page acceptent actuellement toutes les méthodes. Les deux actions IA sont limitées à `POST`. Les routes de diagnostic Symfony appartiennent à l’environnement de développement. [Contrôleurs](../../src/Controller/)
 
+En développement, la barre Symfony masque les requêtes de génération `/test_ai/stream` dans sa liste AJAX, à la racine du site comme sous un préfixe d’installation. Le profiler enregistre ces requêtes et leurs fiches restent accessibles via `/_profiler`. [Configuration du profiler](../../config/packages/web_profiler.yaml)
+
 ## Présentation commune
 
 - Servir du HTML UTF-8, déclarer `lang="fr-CH"` à partir de la locale `fr_CH` et utiliser `width=device-width, initial-scale=1` pour le viewport. Le titre par défaut est `symfony base`. Chaque page utilise le titre indiqué dans le tableau et le même favicon PNG, `public/favicon.png`. [Gabarit commun](../../templates/base.html.twig) · [Favicon](../../public/favicon.png)
@@ -49,16 +51,17 @@ La page affiche une console `HAL 9000` de style pupitre spatial. Elle utilise un
 
 | Interaction | Comportement attendu |
 | --- | --- |
-| Ouvrir la page | Transcript et saisie vides, état `EN ATTENTE`, œil au repos, aucun agent sélectionné, Session désactivée, température `0.7`. |
+| Ouvrir la page | Transcript et saisie vides, état `EN ATTENTE`, œil au repos, aucun agent ni outil sélectionné, Session désactivée, température `0.7`. |
 | Saisir une demande | La zone de saisie accepte plusieurs lignes. L’œil réagit à la frappe et revient au repos après 700 ms sans frappe hors génération. |
 | Choisir un agent | Un seul bouton d’agent peut être actif. Un second clic sur l’agent actif le désactive. L’attribut `aria-pressed` reflète l’état de chaque bouton. |
+| Basculer un outil | Dans le groupe `Tools` de l’en-tête, les boutons `Wikipédia` et `Page web` reprennent le style des boutons d’agent. Chaque clic bascule uniquement l’outil choisi et met à jour son attribut `aria-pressed`. Les deux peuvent être actifs ensemble. La sélection au moment de l’envoi s’applique au tour. |
 | Basculer Session | Le bouton a son propre `aria-pressed`. La valeur est lue au départ de chaque requête. |
 | Régler la température | Le curseur couvre `0` à `2` par pas de `0.1`. La valeur est affichée à un chiffre décimal et envoyée avec la demande. |
 | Envoyer une demande | Retirer les espaces de bord. Si la demande est vide ou qu’un flux est en cours, ignorer l’action. Sinon, ajouter la demande au transcript, vider la saisie, afficher `Génération…` et désactiver `Envoyer`. L’œil passe en réflexion et anime des mots tirés de la demande. |
 | Recevoir le flux | Afficher progressivement la réponse sous la demande. Les demandes sont affichées en texte brut ambre (`#ffb347`). Les réponses apparaissent en vert (`#7dffb0`) et sont rendues en Markdown GFM avec conservation des retours à la ligne simples et échappement du HTML brut. Le transcript défile jusqu’au dernier bloc. |
-| Terminer un flux | Afficher `Terminé.`, ramener l’œil au repos et replacer le focus dans la zone de saisie. Le bouton `Envoyer` redevient disponible en sortie du flux. |
+| Terminer un flux | Afficher sous la réponse les outils appelés et les URL de référence cliquables du tour, ou la mention `Aucun outil utilisé`. Afficher `Terminé.`, ramener l’œil au repos et replacer le focus dans la zone de saisie. Le bouton `Envoyer` redevient disponible en sortie du flux. |
 | Échec réseau ou HTTP | Afficher `Erreur : …`, mettre l’œil en état d’erreur et réactiver `Envoyer`. Les erreurs du fournisseur IA suivent le contrat SSE ci-dessous. |
-| Effacer | Annuler la lecture du flux, vider immédiatement la saisie, le transcript et la sortie intermédiaire. Réinitialiser l’état visuel, la télémétrie et les trois chronomètres du tour. Demander aussi l’effacement de l’historique serveur, même si Session est désactivée. L’agent, la température, le réglage Session et le temps cumulé restent en place. |
+| Effacer | Annuler la lecture du flux, vider immédiatement la saisie, le transcript et la sortie intermédiaire. Réinitialiser l’état visuel, la télémétrie et les trois chronomètres du tour. Demander aussi l’effacement de l’historique serveur, même si Session est désactivée. L’agent, les outils, la température, le réglage Session et le temps cumulé restent en place. |
 | Quitter la console | Annuler la lecture du flux et arrêter les minuteurs et animations pilotés par le contrôleur. Les données d’affichage et les réglages sont reconstruits lors d’une nouvelle ouverture. |
 
 Le transcript est une région `role="log"` nommée `Conversation`. La saisie est nommée `Votre demande`. L’envoi se déclenche par le bouton `Envoyer`. Les raccourcis et les jauges décoratives du pupitre ne sont associés à aucune commande. [Contrôleur de la console](../../assets/controllers/test-ai_controller.js) · [Gabarit de la console](../../templates/test_ai/index.html.twig)
@@ -76,12 +79,23 @@ L’interface envoie un identifiant d’agent. Le serveur retire les espaces de 
 
 Sans agent sélectionné ou avec un identifiant inconnu, utiliser le texte `Tu es un assistant de démonstration. Réponds de façon concise et pédagogique.` Pour reproduire le style des quatre rôles au plus près, reprendre leurs instructions système exactes dans le catalogue. Tous les rôles passent par le même service Symfony AI et le même modèle configuré `openrouter/auto`. L’appel active le streaming, fixe `max_tokens` à `1024` et transmet la température effective du tour. Le routage automatique du fournisseur peut sélectionner un modèle différent à chaque appel. [Catalogue](../../src/Agent.php) · [Contrôleur IA](../../src/Controller/TestAiController.php) · [Configuration OpenRouter](../../config/packages/ai.yaml)
 
+### Outils du modèle
+
+| Identifiant | Bouton | Fonctions mises à disposition du modèle |
+| --- | --- | --- |
+| `wikipedia` | Wikipédia | `wikipedia_search` recherche des titres sur Wikipédia en français. `wikipedia_article` récupère le texte d’un article à partir de son titre. |
+| `web_page` | Page web | `scraper` récupère le titre et le texte d’une page HTML depuis son URL HTTP ou HTTPS publique. Le téléchargement limite les redirections à trois, le corps à 1 Mio et la durée à dix secondes. Le client bloque les adresses privées, y compris lors d’une redirection. |
+
+Symfony AI transmet au modèle uniquement les fonctions des outils sélectionnés. Le modèle décide de les appeler. Symfony AI exécute les appels et renvoie les résultats au modèle pour qu’il poursuive sa réponse, avec un plafond de six itérations d’outils par tour. La lecture d’une page analyse le HTML reçu et n’exécute pas son JavaScript. [Configuration de l’agent](../../config/packages/ai.yaml) · [Configuration Wikipédia](../../config/packages/ai_wikipedia_tool.yaml) · [Client de lecture des pages](../../src/Ai/WebPageHttpClientFactory.php)
+
+La liste sous la réponse se fonde sur les appels déclenchés par Symfony AI, y compris les tentatives qui échouent. Les deux fonctions Wikipédia comptent comme un seul outil. Les liens proviennent des métadonnées de sources de l’exécution, avec une seule occurrence par URL HTTP ou HTTPS sans identifiants. La lecture d’un article et la lecture d’une page fournissent une référence. Une recherche Wikipédia seule fournit des titres. Quand un tour comporte des appels sans URL, afficher `Aucune URL de référence disponible`. [Contrôleur IA](../../src/Controller/TestAiController.php)
+
 ### Requête de génération
 
-Envoyer une requête `POST /test_ai/stream` avec `Content-Type: application/json` et `Accept: text/event-stream`. Le serveur accepte aussi les champs de formulaire. Le navigateur envoie les quatre champs suivants. [Contrôleur IA](../../src/Controller/TestAiController.php) · [Client SSE](../../assets/controllers/test-ai_controller.js)
+Envoyer une requête `POST /test_ai/stream` avec `Content-Type: application/json` et `Accept: text/event-stream`. Le serveur accepte aussi les champs de formulaire. Le navigateur envoie les champs suivants. [Contrôleur IA](../../src/Controller/TestAiController.php) · [Client SSE](../../assets/controllers/test-ai_controller.js)
 
 ```json
-{"message":"Bonjour","agent":"standard","session":true,"temperature":0.7}
+{"message":"Bonjour","agent":"standard","session":true,"temperature":0.7,"tools":["wikipedia","web_page"]}
 ```
 
 | Champ | Règle serveur |
@@ -90,25 +104,27 @@ Envoyer une requête `POST /test_ai/stream` avec `Content-Type: application/json
 | `agent` | Identifiant texte facultatif. Utiliser `null` pour l’absence de sélection. |
 | `session` | Envoyer un booléen JSON. Par défaut, `false`. Le code actuel convertit directement une valeur JSON présente en booléen PHP. Pour les formulaires, il utilise le filtre booléen Symfony. |
 | `temperature` | Nombre ou chaîne numérique en JSON. Valeur par défaut `0.7`, bornée à `[0, 2]` côté serveur. Le formulaire est accepté en repli. Le pas du curseur concerne l’interface et le serveur conserve la précision reçue dans les limites. |
+| `tools` | Liste facultative des identifiants sélectionnés. Un champ absent ou de forme invalide désactive tous les outils. Les valeurs inconnues et les doublons sont ignorés. Pour un formulaire, envoyer les identifiants via `tools[]`. |
 
 ### Réponse en flux SSE
 
-Construire le contexte avec un message système, les paires utilisateur et assistant de la session lorsqu’elle est activée, puis la demande courante. Traiter les fragments textuels du fournisseur dans l’ordre d’arrivée. Pour chaque fragment, émettre le **texte cumulé** depuis le début du tour. Les fragments qui représentent de la réflexion ou des outils sont ignorés. Chaque événement se termine par une ligne vide et plusieurs lignes `data:` reconstituent le contenu en conservant les sauts de ligne. Le client actuel utilise les séparateurs LF et reçoit le flux avec `fetch`, ce qui permet d’envoyer le corps JSON en `POST`. [Contrôleur IA](../../src/Controller/TestAiController.php) · [Client SSE](../../assets/controllers/test-ai_controller.js)
+Construire le contexte avec un message système, les paires utilisateur et assistant de la session lorsqu’elle est activée, puis la demande courante. Traiter les fragments textuels du fournisseur dans l’ordre d’arrivée. Pour chaque fragment, émettre le **texte cumulé** depuis le début du tour. Le flux SSE présente le texte de la réponse, tandis que Symfony AI traite les appels d’outils côté serveur. Chaque événement se termine par une ligne vide et plusieurs lignes `data:` reconstituent le contenu en conservant les sauts de ligne. Le client actuel utilise les séparateurs LF et reçoit le flux avec `fetch`, ce qui permet d’envoyer le corps JSON en `POST`. [Contrôleur IA](../../src/Controller/TestAiController.php) · [Client SSE](../../assets/controllers/test-ai_controller.js)
 
 | Événement | Donnée | Effet attendu |
 | --- | --- | --- |
 | `message` | HTML d’un `<turbo-stream action="update" target="ai-output">` avec un `<template>` contenant le texte cumulé échappé par Twig. | Turbo met à jour une cible masquée. Le client en lit le texte et actualise le bloc de réponse. |
 | `usage` | Objet JSON avec `model`, `prompt`, `completion` et `total`. `model` est une chaîne ou `null`. Les compteurs sont des nombres entiers ou `null`. | Mettre à jour la télémétrie du dernier tour. L’événement est émis une fois après la génération, avec des valeurs `null` en l’absence de métadonnées. |
+| `references` | Objet JSON avec deux listes de chaînes `tools` (libellés des outils appelés) et `urls` (URL de référence). | Afficher le bilan des outils et les liens sous la réponse du tour, y compris quand aucune fonction n’a été appelée. |
 | `done` | HTML d’un `<turbo-stream action="update" target="ai-status">` dont le `<template>` contient `Terminé.` | Marquer la fin du tour, même si le modèle a produit zéro fragment de texte. |
 
-L’ordre est `message` zéro à plusieurs fois, puis `usage`, puis `done`. Une exception pendant l’appel au fournisseur ou la lecture de son flux produit un `message` contenant `Erreur de l’IA : ` suivi du texte de l’exception. Le serveur remplace alors son texte cumulé et poursuit la séquence de fin. L’affichage actuel ne recopie un texte cumulé que si sa longueur augmente. Une erreur plus courte qu’une réponse déjà affichée peut ainsi rester invisible dans le transcript. [Gabarits Turbo Stream](../../templates/test_ai/_stream.html.twig) · [Gestion serveur](../../src/Controller/TestAiController.php) · [Rendu client](../../assets/controllers/test-ai_controller.js)
+L’ordre est `message` zéro à plusieurs fois, puis `usage`, `references` et `done`. Une exception pendant l’appel au fournisseur ou la lecture de son flux produit un `message` contenant `Erreur de l’IA : ` suivi du texte de l’exception. Le serveur remplace alors son texte cumulé et poursuit la séquence de fin. L’affichage actuel ne recopie un texte cumulé que si sa longueur augmente. Une erreur plus courte qu’une réponse déjà affichée peut ainsi rester invisible dans le transcript. [Gabarits Turbo Stream](../../templates/test_ai/_stream.html.twig) · [Gestion serveur](../../src/Controller/TestAiController.php) · [Rendu client](../../assets/controllers/test-ai_controller.js)
 
 ### Mémoire serveur et transcript
 
 | Donnée | Portée | Règles |
 | --- | --- | --- |
 | Transcript visible | Mémoire JavaScript de la page | Contient tous les tours affichés sur la page, quel que soit le réglage Session. Un rechargement démarre un transcript vide. |
-| Réglages de la console | Mémoire JavaScript de la page | Agent actif, mode Session et température sont des réglages du prochain envoi. À l’ouverture, ils reviennent aux valeurs initiales. |
+| Réglages de la console | Mémoire de la page | Agent actif, outils actifs, mode Session et température sont des réglages du prochain envoi. À l’ouverture, ils reviennent aux valeurs initiales. |
 | Historique envoyé au modèle | Session serveur identifiée par le cookie Symfony | Stocker sous `test_ai.history` une liste ordonnée de paires `{user: string, assistant: string}`. Les entrées mal formées sont ignorées. L’historique est commun aux agents pour une même session HTTP. |
 
 Avec Session activée, le serveur ajoute à chaque requête les paires existantes dans leur ordre d’origine puis enregistre le nouveau tour à la fin de la génération, avant `usage` et `done`. Le code actuel enregistre également une réponse vide ou le message d’erreur produit par le serveur. Avec Session désactivée, le modèle reçoit seulement le prompt système et la demande courante. L’historique déjà stocké reste disponible pour une activation ultérieure, y compris après rechargement avec le même cookie. Il n’existe pas de commande de restauration du transcript visible. Le code ne fixe ni plafond de tours ni durée de conservation distincte de celle de la session PHP.
@@ -147,13 +163,14 @@ Dans le conteneur `php85`, depuis `/var/www/symfony-ux`, installer les dépendan
 | Pages publiques | Les quatre pages répondent `200`. L’accueil expose les trois liens. Le titre, le favicon, la langue du document et les assets respectent le gabarit commun. |
 | Stimulus et Turbo | Depuis l’accueil, le lien Stimulus fonctionne avec la navigation Turbo. Le texte se révèle progressivement et un changement du curseur relance l’animation. |
 | Galerie | Les composants s’affichent sur mobile et bureau. La réinitialisation native restaure les valeurs initiales du formulaire et l’accordéon ouvre au plus une section. |
-| IA avec double déterministe | Une demande produit cinq `message` dont le texte cumulé final est `Bonjour, monde !`, puis `usage` avec `openrouter/auto`, `12`, `34`, `46`, puis `done`. Le transcript final présente la demande et une seule réponse. |
+| IA avec double déterministe | Une demande produit cinq `message` dont le texte cumulé final est `Bonjour, monde !`, puis `usage` avec `openrouter/auto`, `12`, `34`, `46`, suivi de `references` et `done`. Le transcript final présente la demande et une seule réponse. |
+| Outils de la console IA | Activer les deux boutons et vérifier que les deux identifiants sont transmis. Avec le double qui appelle les deux outils, vérifier que leurs libellés et leurs URL cliquables figurent sous la première réponse. Pour un second tour avec Page web activé et aucun appel, vérifier la mention `Aucun outil utilisé` et l’absence de liens sous cette seconde réponse. |
 | Agents et température | Le rôle sélectionné modifie le seul message système du contexte. Un agent inconnu utilise le prompt général. Les valeurs proches et hors bornes arrivent au fournisseur dans l’intervalle `[0, 2]`. |
 | Mémoire | Avec le même cookie, envoyer deux tours en mode Session et vérifier que le second inclut le premier. Désactiver puis réactiver Session. Vérifier que le mode désactivé omet l’historique et que le mode réactivé le réutilise. Appeler l’effacement, vérifier le `204`, puis vérifier que le tour suivant repart d’un contexte vide. |
 | Interface IA | Les boutons et le curseur sont utilisables au clavier. Le transcript, le focus, les états, les quatre compteurs et la télémétrie suivent le flux. À 375 px, le terminal et ses actions restent utilisables sans défilement horizontal de la page. |
 | Erreurs et annulation | Simuler une exception fournisseur, une réponse HTTP en erreur et une interruption du flux. Vérifier le rendu correspondant et l’état du bouton `Envoyer`. Effacer pendant un flux et vérifier la remise à zéro de l’affichage. |
 
-Les tests de référence utilisent PHPUnit pour les routes et le contrat IA, Behat pour le site et son style, et Playwright avec axe-core pour les parcours navigateur. Le smoke test versionné applique axe sur l’accueil et parcourt Stimulus et Tailwind. La recette de réécriture inclut aussi un parcours navigateur sur la console IA avec le double de test. [Tests fonctionnels](../../tests/Controller/) · [Agent simulé](../../tests/Mock/StreamingAgent.php) · [Scénarios Behat](../../features/) · [Smoke test](../../tests/browser/smoke.js)
+Les tests de référence utilisent PHPUnit pour les routes et le contrat IA, Behat pour le site et son style, et Playwright avec axe-core pour les parcours navigateur. Le smoke test versionné applique axe sur l’accueil et parcourt Stimulus, Tailwind et la console IA avec le double de test. [Tests fonctionnels](../../tests/Controller/) · [Agent simulé](../../tests/Mock/StreamingAgent.php) · [Scénarios Behat](../../features/) · [Smoke test](../../tests/browser/smoke.js)
 
 Le harnais s’exécute dans `php85`. Le mode `bin/verify --fast` lance aussi Biome, PHP CS Fixer, PHPStan, Rector et Behat. Les scénarios Behat de site vérifient le CSS compilé. Générer ce build avec `yarn build` s’il manque ou si Reprise pointe vers le serveur Vite. Le harnais complet détecte PostgreSQL et valide le schéma lorsque la base est joignable. `--with-db` exige cette validation. `--skip-db` rétablit le comportement par défaut, qui garde la détection active en mode complet. [Consignes du dépôt](../../AGENTS.md) · [Harnais](../../bin/verify) · [Contexte Behat](../../tests/Behat/Context/SiteContext.php)
 
