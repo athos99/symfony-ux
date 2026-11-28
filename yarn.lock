@@ -247,10 +247,8 @@
   dependencies:
     unplugin "^3.4.0"
 
-"@symfony/ux-turbo@^3.8.0":
+"@symfony/ux-turbo@file:vendor/symfony/ux-turbo/assets":
   version "3.8.0"
-  resolved "https://registry.yarnpkg.com/@symfony/ux-turbo/-/ux-turbo-3.8.0.tgz#d7ba21d21929891ee4dcb79512ba25cfe9fb59f5"
-  integrity sha512-l2xzOU/1O2GajoC8CmetpHqhrFITBJM4BUxEPE0UIOpfmblIGdoRWehVYYAhAHlTmqgPEYbnWBHli8sBjYIt7w==
 
 "@tailwindcss/node@4.3.5":
   version "4.3.5"
