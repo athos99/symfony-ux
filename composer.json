@@ -11,7 +11,7 @@
         "doctrine/doctrine-migrations-bundle": "^4.0",
         "doctrine/orm": "^3.8",
         "phpdocumentor/reflection-docblock": "^6.0",
-        "phpstan/phpdoc-parser": "^2.4.2",
+        "phpstan/phpdoc-parser": "^2.5.1",
         "republique-et-canton-de-geneve/response-headers-bundle": "^1.0",
         "symfony/ai-agent": "^0.15.0",
         "symfony/ai-bundle": "^0.15.0",
