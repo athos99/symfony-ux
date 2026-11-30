@@ -214,7 +214,7 @@ Symfony (aucune donnée de session n'est stockée dans le navigateur).
 
 ## 5bis. Chronomètres (afficheurs 7 segments)
 
-Sous l'indicateur `#ai-status`, quatre chronomètres à affichage digital
+Dans le pupitre de gauche, quatre chronomètres à affichage digital
 8 chiffres `HH:MM:SS.CC` (heure, minute, seconde, centième) sont pilotés par le
 contrôleur Stimulus. À la charge de la page, tous affichent `00:00:00.00`
 (rendu texte de repli, puis remplacé par des afficheurs 7 segments SVG).

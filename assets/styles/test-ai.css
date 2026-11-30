@@ -25,7 +25,7 @@
     isolation: isolate;
     min-height: 100vh;
     overflow: hidden;
-    padding: clamp(1rem, 3vw, 2.5rem);
+    padding: 5px;
     color: var(--hal-ink);
     font-family: var(--hal-font-mono);
     background:
@@ -118,9 +118,9 @@
 .hal-console__frame {
     --panel-bg: linear-gradient(180deg, #f4f7f8, #e6ecef);
     position: relative;
-    max-width: 1180px;
+    max-width: 1320px;
     margin-inline: auto;
-    padding: clamp(1.2rem, 2.6vw, 2rem);
+    padding: clamp(0.8rem, 1.3vw, 1rem);
     border: 1px solid var(--hal-line-strong);
     border-radius: 12px;
     background-color: #eef2f4;
@@ -209,23 +209,10 @@
     }
 }
 
-/* --- Commandes de l'en-tête (boutons-poussoirs lumineux) ------------- */
-.hal-header__options {
-    flex-basis: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.5rem 1.25rem;
-}
-
+/* --- Commandes (boutons-poussoirs lumineux) ------------------------- */
 .hal-agents {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    display: grid;
     gap: 0.5rem;
-    padding-top: 0.75rem;
-    margin-top: 0.15rem;
-    border-top: 1px solid var(--hal-line);
 }
 
 .hal-agents__label {
@@ -234,7 +221,6 @@
     letter-spacing: 0.2em;
     text-transform: uppercase;
     color: var(--hal-muted);
-    margin-right: 0.2rem;
 }
 
 .hal-agent,
@@ -259,6 +245,7 @@
     gap: 0.45rem;
     padding: 0.4rem 0.85rem 0.4rem 0.7rem;
     color: var(--hal-muted);
+    text-align: start;
     transition:
         transform 120ms ease,
         filter 120ms ease,
@@ -329,21 +316,46 @@
 /* --- Grille principale ---------------------------------------------- */
 .hal-console__grid {
     display: grid;
-    grid-template-columns: 1fr;
-    gap: 1.25rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
 }
 
 @media (min-width: 900px) {
     .hal-console__grid {
-        grid-template-columns: 320px 1fr;
-        align-items: stretch;
+        grid-template-columns: 320px minmax(0, 1fr);
+        grid-template-areas:
+            'eye controls'
+            'eye terminal';
+        grid-template-rows: auto 1fr;
+    }
+
+    .hal-eyepanel {
+        grid-area: eye;
+    }
+
+    .hal-controlpanel {
+        grid-area: controls;
+    }
+
+    .hal-terminalpanel {
+        grid-area: terminal;
+        /* Conserve la réduction lorsque la grille étire le panneau. */
+        margin-block-end: var(--hal-terminal-height-offset);
+    }
+}
+
+@media (min-width: 1120px) {
+    .hal-console__grid {
+        grid-template-columns: 320px minmax(0, 1fr) 232px;
+        grid-template-areas: 'eye terminal controls';
+        grid-template-rows: auto;
     }
 }
 
 .hal-panel {
     --panel-bg: linear-gradient(180deg, #e9eef1, #dbe3e7);
     position: relative;
-    padding: 1.4rem;
+    padding: 0.3rem;
     border: 1px solid var(--hal-line);
     border-radius: 8px;
     background-color: var(--hal-panel);
@@ -364,47 +376,11 @@
     padding: 1rem 0.7rem;
 }
 
-/* --- Bandeau « Caution & Warning » ---------------------------------- */
-.hal-caution {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.9rem;
-    margin-bottom: 1.25rem;
-    border: 1px solid var(--hal-line);
-    border-radius: 6px;
-    background: rgb(255 255 255 / 55%);
-}
-
-.hal-caution__label {
-    font-family: var(--hal-font-display);
-    font-size: 0.56rem;
-    letter-spacing: 0.16em;
-    color: var(--hal-muted);
-}
-
-.hal-caution__state {
-    margin-left: auto;
-    font-family: var(--hal-font-display);
-    font-size: 0.56rem;
-    letter-spacing: 0.16em;
-    color: var(--hal-blue);
-}
-
 /* --- Télémétrie du modèle (nom, tokens, débit) ---------------------- */
 .hal-caution__telemetry {
-    flex-basis: 100%;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.5rem;
-    margin-top: 0.15rem;
-}
-
-@media (max-width: 640px) {
-    .hal-caution__telemetry {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
 }
 
 .hal-caution__item {
@@ -440,12 +416,10 @@
 }
 
 .hal-caution__value--model {
-    overflow: hidden;
+    overflow-wrap: anywhere;
     font-size: 0.72rem;
     color: #fff;
     text-shadow: 0 0 6px rgb(255 255 255 / 55%);
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .hal-caution__value.is-updating {
@@ -527,44 +501,16 @@
     }
 }
 
-.hal-lamp {
-    width: 12px;
-    height: 12px;
-    border: 1px solid rgb(27 36 41 / 45%);
-    border-radius: 50%;
-    background: #cfd6da;
-    box-shadow: inset 0 1px 2px rgb(27 36 41 / 35%);
-}
-
-.hal-lamp--amber {
-    background: var(--hal-amber);
-    box-shadow: 0 0 8px rgb(168 106 0 / 60%);
-}
-
-.hal-lamp--red {
-    background: var(--hal-red);
-    box-shadow: 0 0 8px rgb(210 31 31 / 65%);
-}
-
-.hal-lamp--green {
-    background: #2e9e5b;
-    box-shadow: 0 0 8px rgb(46 158 91 / 55%);
-}
-
-.hal-lamp--blue {
-    background: var(--hal-blue-soft);
-    box-shadow: 0 0 8px rgb(47 107 216 / 55%);
-}
-
 /* --- Pupitre / œil --------------------------------------------------- */
-.hal-eyepanel {
+.hal-eyepanel,
+.hal-controlpanel {
     display: flex;
     flex-direction: column;
     align-items: stretch;
     gap: 0.9rem;
 }
 
-.hal-eyepanel__label {
+.hal-panel__label {
     margin: 0;
     font-family: var(--hal-font-display);
     font-size: 0.6rem;
@@ -754,20 +700,6 @@
 }
 
 /* --- Télémétrie (zone encadrée) ------------------------------------- */
-.hal-readout {
-    width: 100%;
-    margin: 0;
-    padding: 0.4rem 0.6rem;
-    text-align: center;
-    font-family: var(--hal-font-display);
-    font-size: 0.66rem;
-    letter-spacing: 0.18em;
-    color: var(--hal-amber);
-    border: 1px solid var(--hal-line-strong);
-    border-radius: 4px;
-    background: rgb(255 255 255 / 60%);
-}
-
 .hal-telemetry {
     width: 100%;
     margin: 0;
@@ -1029,6 +961,7 @@
 
 /* --- Terminal CRT (écran sombre enchâssé) --------------------------- */
 .hal-terminalpanel {
+    --hal-terminal-height-offset: 30px;
     display: flex;
     flex-direction: column;
 }
@@ -1067,12 +1000,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 0.5rem;
     padding: 0.45rem 0.8rem;
     border-bottom: 1px solid rgb(125 255 176 / 18%);
     background: linear-gradient(180deg, rgb(125 255 176 / 8%), transparent);
 }
 
 .hal-terminal__title {
+    white-space: nowrap;
     font-family: var(--hal-font-display);
     font-size: 0.6rem;
     letter-spacing: 0.2em;
@@ -1080,8 +1015,17 @@
     text-shadow: 0 0 8px rgb(125 255 176 / 50%);
 }
 
+.hal-terminal__status {
+    margin: 0;
+    color: #ffb347;
+    font-size: 0.8rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
 .hal-terminal__dots {
     display: flex;
+    flex-shrink: 0;
     gap: 0.35rem;
 }
 
@@ -1101,7 +1045,10 @@
     position: relative;
     flex: 1;
     display: flex;
-    min-height: clamp(240px, 42vh, 440px);
+    min-height: calc(
+        clamp(240px, 42vh, 440px) -
+        var(--hal-terminal-height-offset)
+    );
     background-color: #333b40;
     overflow: hidden;
 }
@@ -1337,6 +1284,7 @@
 
 .hal-terminal__actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.7rem;
     padding: 0.7rem 0.8rem;

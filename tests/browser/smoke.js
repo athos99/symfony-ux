@@ -188,7 +188,42 @@ try {
     await nextModel.click();
     assert.equal(await model.inputValue(), 'demo/aster');
 
-    const tools = page.getByRole('group', { name: 'Tools' });
+    const eyePanel = page.getByRole('complementary', {
+        name: 'Pupitre de HAL 9000',
+    });
+    const terminalPanel = page.getByRole('region', {
+        name: 'Terminal de chat',
+    });
+    const status = terminalPanel.getByRole('status');
+    assert.equal(await page.locator('.hal-caution').count(), 0);
+    await status.getByText('EN ATTENTE', { exact: true }).waitFor();
+    const controlsPanel = page.getByRole('complementary', {
+        name: 'Commandes',
+    });
+    const eyeBounds = await eyePanel.boundingBox();
+    const terminalBounds = await terminalPanel.boundingBox();
+    const controlsBounds = await controlsPanel.boundingBox();
+    assert.ok(eyeBounds && terminalBounds && controlsBounds);
+    assert.ok(eyeBounds.x + eyeBounds.width <= terminalBounds.x);
+    assert.ok(terminalBounds.x + terminalBounds.width <= controlsBounds.x);
+    assert.equal(controlsBounds.y, terminalBounds.y);
+    assert.equal(
+        Math.max(eyeBounds.height, controlsBounds.height) -
+            terminalBounds.height,
+        30,
+    );
+
+    const agent = controlsPanel.getByRole('button', { name: 'Standard' });
+    const session = controlsPanel.getByRole('button', { name: 'Session' });
+    for (const button of [agent, session]) {
+        assert.equal(await button.getAttribute('aria-pressed'), 'false');
+        await button.click();
+        assert.equal(await button.getAttribute('aria-pressed'), 'true');
+        await button.click();
+        assert.equal(await button.getAttribute('aria-pressed'), 'false');
+    }
+
+    const tools = controlsPanel.getByRole('group', { name: 'Tools' });
     const wikipedia = tools.getByRole('button', { name: 'Wikipédia' });
     const webPage = tools.getByRole('button', { name: 'Page web' });
     assert.equal(await wikipedia.getAttribute('aria-pressed'), 'false');
@@ -225,14 +260,34 @@ try {
     assert.equal(firstTurn.postDataJSON().model, 'demo/aster');
     assert.deepEqual(firstTurn.postDataJSON().tools, ['wikipedia', 'web_page']);
     await conversation.getByText('Bonjour, monde !', { exact: true }).waitFor();
+    await status.getByText('Terminé.', { exact: true }).waitFor();
     const answers = conversation.locator('.hal-msg--ai');
     const firstAnswer = answers.nth(0);
     await firstAnswer
         .getByText('Outils utilisés : Wikipédia, Page web', { exact: true })
         .waitFor();
+    const telemetry = controlsPanel.getByRole('group', {
+        name: 'Télémétrie du modèle',
+    });
     assert.equal(
-        await page.locator('[data-test-ai-target="model"]').textContent(),
+        await telemetry.locator('[data-test-ai-target="model"]').textContent(),
         'demo/aster',
+    );
+    assert.equal(
+        await telemetry
+            .locator('[data-test-ai-target="tokensIn"]')
+            .textContent(),
+        '12',
+    );
+    assert.equal(
+        await telemetry
+            .locator('[data-test-ai-target="tokensOut"]')
+            .textContent(),
+        '34',
+    );
+    assert.match(
+        await telemetry.locator('[data-test-ai-target="speed"]').textContent(),
+        /^\d+\.\d$/,
     );
     for (const url of [
         'https://fr.wikipedia.org/wiki/Berne',
@@ -266,6 +321,20 @@ try {
     assert.equal(await secondAnswer.getByRole('link').count(), 0);
     assert.equal(await firstAnswer.getByRole('link').count(), 2);
 
+    await page.setViewportSize({ width: 1000, height: 800 });
+    const tabletEyeBounds = await eyePanel.boundingBox();
+    const tabletControlsBounds = await controlsPanel.boundingBox();
+    const tabletTerminalBounds = await terminalPanel.boundingBox();
+    assert.ok(tabletEyeBounds && tabletControlsBounds && tabletTerminalBounds);
+    assert.ok(
+        tabletEyeBounds.x + tabletEyeBounds.width <= tabletControlsBounds.x,
+    );
+    assert.equal(tabletControlsBounds.x, tabletTerminalBounds.x);
+    assert.ok(
+        tabletControlsBounds.y + tabletControlsBounds.height <=
+            tabletTerminalBounds.y,
+    );
+
     await page.setViewportSize({ width: 375, height: 800 });
     await model.scrollIntoViewIfNeeded();
     const pickerBounds = await modelPicker.boundingBox();
@@ -276,6 +345,20 @@ try {
     );
     await previousModel.click();
     assert.equal(await model.inputValue(), 'demo/vega:free');
+    await session.scrollIntoViewIfNeeded();
+    const mobileControlsBounds = await controlsPanel.boundingBox();
+    const mobileTerminalBounds = await terminalPanel.boundingBox();
+    assert.ok(mobileControlsBounds && mobileTerminalBounds);
+    assert.ok(mobileControlsBounds.x >= 0);
+    assert.ok(mobileControlsBounds.x + mobileControlsBounds.width <= 375);
+    assert.ok(mobileTerminalBounds.x + mobileTerminalBounds.width <= 375);
+    const mobileTranscript = await conversation.boundingBox();
+    assert.ok(mobileTranscript);
+    assert.equal(mobileTranscript.height, 306);
+    assert.ok(
+        mobileControlsBounds.y + mobileControlsBounds.height <=
+            mobileTerminalBounds.y,
+    );
 
     // Accessibilité : aucune violation axe bloquante (critical/serious).
     await page.goto(baseUrl, { waitUntil: 'networkidle' });

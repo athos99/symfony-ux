@@ -85,84 +85,11 @@
                         <p class="hal-model-picker__notice">Seul le mode automatique est disponible.</p>
                     {% endif %}
                 </div>
-
-                <div class="hal-header__options">
-                    {#
-                        Cadre « AGENT » : chaque bouton correspond à un rôle prédéfini
-                        défini côté PHP (App\Agent::all()). Le frontal ne reçoit que
-                        l'identifiant (data-agent-id) et le nom (libellé) ; la description
-                        de l'agent reste sur le serveur. Un seul bouton peut être actif à
-                        la fois (aria-pressed) ; aucun ne l'est par défaut.
-                    #}
-                    <div class="hal-agents" role="group" aria-label="Choix de l'agent">
-                        <span class="hal-agents__label" aria-hidden="true">AGENT</span>
-                        {% for agent in agents %}
-                            <button
-                                type="button"
-                                class="hal-agent"
-                                data-test-ai-target="agent"
-                                data-agent-id="{{ agent.id }}"
-                                data-action="click->test-ai#selectAgent"
-                                aria-pressed="false"
-                            >{{ agent.name }}</button>
-                        {% endfor %}
-                    </div>
-
-                    <div class="hal-agents" role="group" aria-labelledby="ai-tools-label">
-                        <span class="hal-agents__label" id="ai-tools-label">Tools</span>
-                        {% for id, tool in tools %}
-                            <button
-                                type="button"
-                                class="hal-agent"
-                                data-test-ai-target="tool"
-                                data-tool-id="{{ id }}"
-                                data-action="click->test-ai#toggleTool"
-                                aria-pressed="false"
-                            >{{ tool.label }}</button>
-                        {% endfor %}
-                    </div>
-
-                    {#
-                        Cadre « OPTION » : options d'exécution. Le bouton « Session »
-                        (même apparence que les boutons d'agent) active la mémorisation
-                        serveur des requêtes/réponses. La gestion de la session se fait
-                        côté backend (session Symfony).
-                    #}
-                    <div class="hal-agents" role="group" aria-label="Options">
-                        <span class="hal-agents__label" aria-hidden="true">OPTION</span>
-                        <button
-                            type="button"
-                            class="hal-agent"
-                            data-test-ai-target="session"
-                            data-action="click->test-ai#toggleSession"
-                            aria-pressed="false"
-                        >Session</button>
-                    </div>
-                </div>
             </header>
-
-            <div class="hal-caution" aria-hidden="true">
-                <span class="hal-caution__label">CAUTION &amp; WARNING</span>
-                <span class="hal-lamp hal-lamp--amber"></span>
-                <span class="hal-lamp hal-lamp--amber"></span>
-                <span class="hal-lamp hal-lamp--red"></span>
-                <span class="hal-lamp hal-lamp--green"></span>
-                <span class="hal-lamp hal-lamp--green"></span>
-                <span class="hal-lamp hal-lamp--blue"></span>
-                <span class="hal-caution__state">NORMAL</span>
-                <div class="hal-zone">
-                    <p
-                        id="ai-status"
-                        class="hal-readout"
-                        data-test-ai-target="status"
-                        aria-live="polite"
-                    >EN ATTENTE</p>
-                </div>
-            </div>
 
             <div class="hal-console__grid">
                 <aside class="hal-panel hal-eyepanel" aria-label="Pupitre de HAL 9000">
-                    <p class="hal-eyepanel__label">OPTICAL SENSOR · HAL 9000</p>
+                    <p class="hal-panel__label">OPTICAL SENSOR · HAL 9000</p>
 
                     <div class="hal-zone hal-zone--eye">
                         <div
@@ -286,10 +213,106 @@
                     </div>
                 </aside>
 
+                <aside class="hal-panel hal-controlpanel" aria-labelledby="ai-controls-label">
+                    <p class="hal-panel__label" id="ai-controls-label">Commandes</p>
+
+                    {#
+                        Cadre « AGENT » : chaque bouton correspond à un rôle prédéfini
+                        défini côté PHP (App\Agent::all()). Le frontal ne reçoit que
+                        l'identifiant (data-agent-id) et le nom (libellé) ; la description
+                        de l'agent reste sur le serveur. Un seul bouton peut être actif à
+                        la fois (aria-pressed) ; aucun ne l'est par défaut.
+                    #}
+                    <div class="hal-zone hal-agents" role="group" aria-label="Choix de l'agent">
+                        <span class="hal-agents__label" aria-hidden="true">AGENT</span>
+                        {% for agent in agents %}
+                            <button
+                                type="button"
+                                class="hal-agent"
+                                data-test-ai-target="agent"
+                                data-agent-id="{{ agent.id }}"
+                                data-action="click->test-ai#selectAgent"
+                                aria-pressed="false"
+                            >{{ agent.name }}</button>
+                        {% endfor %}
+                    </div>
+
+                    <div class="hal-zone hal-agents" role="group" aria-labelledby="ai-tools-label">
+                        <span class="hal-agents__label" id="ai-tools-label">Tools</span>
+                        {% for id, tool in tools %}
+                            <button
+                                type="button"
+                                class="hal-agent"
+                                data-test-ai-target="tool"
+                                data-tool-id="{{ id }}"
+                                data-action="click->test-ai#toggleTool"
+                                aria-pressed="false"
+                            >{{ tool.label }}</button>
+                        {% endfor %}
+                    </div>
+
+                    {#
+                        Cadre « OPTION » : options d'exécution. Le bouton « Session »
+                        (même apparence que les boutons d'agent) active la mémorisation
+                        serveur des requêtes/réponses. La gestion de la session se fait
+                        côté backend (session Symfony).
+                    #}
+                    <div class="hal-zone hal-agents" role="group" aria-label="Options">
+                        <span class="hal-agents__label" aria-hidden="true">OPTION</span>
+                        <button
+                            type="button"
+                            class="hal-agent"
+                            data-test-ai-target="session"
+                            data-action="click->test-ai#toggleSession"
+                            aria-pressed="false"
+                        >Session</button>
+                    </div>
+
+                    {# Télémétrie du modèle : nom, tokens émis (prompt) / reçus (complétion)
+                       et débit (tokens reçus par seconde), alimentés par l'événement SSE
+                       « usage » puis animés à la manière d'un pupitre HAL 9000. #}
+                    <div class="hal-caution__telemetry" role="group" aria-label="Télémétrie du modèle">
+                        <div class="hal-caution__item hal-caution__item--model">
+                            <span class="hal-caution__key">MODÈLE</span>
+                            <span
+                                class="hal-caution__value hal-caution__value--model"
+                                data-test-ai-target="model"
+                            >—</span>
+                        </div>
+                        <div class="hal-caution__item">
+                            <span class="hal-caution__key">TOKENS ÉMIS</span>
+                            <span
+                                class="hal-caution__value"
+                                data-test-ai-target="tokensIn"
+                            >0</span>
+                        </div>
+                        <div class="hal-caution__item">
+                            <span class="hal-caution__key">TOKENS REÇUS</span>
+                            <span
+                                class="hal-caution__value"
+                                data-test-ai-target="tokensOut"
+                            >0</span>
+                        </div>
+                        <div class="hal-caution__item">
+                            <span class="hal-caution__key">DÉBIT · TOK/S</span>
+                            <span
+                                class="hal-caution__value"
+                                data-test-ai-target="speed"
+                            >0.0</span>
+                        </div>
+                    </div>
+                </aside>
+
                 <section class="hal-panel hal-terminalpanel" aria-label="Terminal de chat">
                     <div class="hal-terminal">
                         <div class="hal-terminal__bar">
                             <span class="hal-terminal__title">TERMINAL 01</span>
+                            <p
+                                id="ai-status"
+                                class="hal-terminal__status"
+                                data-test-ai-target="status"
+                                role="status"
+                            >EN ATTENTE</p>
                             <span class="hal-terminal__dots" aria-hidden="true">
                                 <i></i><i></i><i></i>
                             </span>
@@ -340,39 +363,6 @@
             </div>
 
             <footer class="hal-footer" aria-hidden="true">
-                {# Télémétrie du modèle : nom, tokens émis (prompt) / reçus (complétion)
-                   et débit (tokens reçus par seconde), alimentés par l'événement SSE
-                   « usage » puis animés à la manière d'un pupitre HAL 9000. #}
-                <div class="hal-caution__telemetry">
-                    <div class="hal-caution__item hal-caution__item--model">
-                        <span class="hal-caution__key">MODÈLE</span>
-                        <span
-                            class="hal-caution__value hal-caution__value--model"
-                            data-test-ai-target="model"
-                        >—</span>
-                    </div>
-                    <div class="hal-caution__item">
-                        <span class="hal-caution__key">TOKENS ÉMIS</span>
-                        <span
-                            class="hal-caution__value"
-                            data-test-ai-target="tokensIn"
-                        >0</span>
-                    </div>
-                    <div class="hal-caution__item">
-                        <span class="hal-caution__key">TOKENS REÇUS</span>
-                        <span
-                            class="hal-caution__value"
-                            data-test-ai-target="tokensOut"
-                        >0</span>
-                    </div>
-                    <div class="hal-caution__item">
-                        <span class="hal-caution__key">DÉBIT · TOK/S</span>
-                        <span
-                            class="hal-caution__value"
-                            data-test-ai-target="speed"
-                        >0.0</span>
-                    </div>
-                </div>
                 <span class="hal-footer__item"><i class="hal-led"></i> SYS OK</span>
                 <span class="hal-footer__item">SECTOR 21</span>
                 <span class="hal-footer__item">UPLINK 1.2 kB/s</span>

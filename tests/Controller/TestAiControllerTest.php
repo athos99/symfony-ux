@@ -72,7 +72,7 @@ final class TestAiControllerTest extends WebTestCase
 
         // Le transcript est rendu dans une zone dédiée (Markdown côté client),
         // distincte de la zone de saisie (textarea).
-        self::assertSelectorExists('[data-test-ai-target="screen"]');
+        self::assertSelectorExists('.hal-terminalpanel .hal-terminal__field > [data-test-ai-target="screen"]');
         self::assertSelectorExists('.hal-terminal__composer textarea[data-test-ai-target="terminal"]');
     }
 
@@ -84,7 +84,11 @@ final class TestAiControllerTest extends WebTestCase
         // La console HAL 9000 et son œil réactif (état initial « idle »).
         self::assertSelectorExists('.hal-console');
         self::assertSelectorExists('[data-test-ai-target="eye"][data-state="idle"]');
-        self::assertSelectorExists('#ai-status[data-test-ai-target="status"]');
+        self::assertSelectorNotExists('.hal-caution');
+        self::assertSelectorTextSame(
+            '.hal-terminal__bar #ai-status[role="status"][data-test-ai-target="status"]',
+            'EN ATTENTE',
+        );
     }
 
     public function testPageRendersTemperatureCommand(): void
@@ -391,18 +395,22 @@ final class TestAiControllerTest extends WebTestCase
         );
     }
 
-    public function testPageRendersToolButtonsInHeader(): void
+    public function testPageRendersConversationControlsInSidePanel(): void
     {
         $client = self::createClient();
         $client->request('GET', '/test_ai');
 
-        self::assertSelectorTextSame('header #ai-tools-label', 'Tools');
+        self::assertSelectorExists('.hal-console__grid > aside.hal-controlpanel');
+        self::assertSelectorExists('.hal-controlpanel button[data-test-ai-target="agent"]');
+        self::assertSelectorExists('.hal-controlpanel button[data-test-ai-target="session"]');
+        self::assertSelectorNotExists('.hal-header button.hal-agent');
+        self::assertSelectorTextSame('.hal-controlpanel #ai-tools-label', 'Tools');
         self::assertSelectorTextSame(
-            'header [aria-labelledby="ai-tools-label"] button[data-tool-id="wikipedia"][aria-pressed="false"]',
+            '.hal-controlpanel [aria-labelledby="ai-tools-label"] button[data-tool-id="wikipedia"][aria-pressed="false"]',
             'Wikipédia',
         );
         self::assertSelectorTextSame(
-            'header [aria-labelledby="ai-tools-label"] button[data-tool-id="web_page"][aria-pressed="false"]',
+            '.hal-controlpanel [aria-labelledby="ai-tools-label"] button[data-tool-id="web_page"][aria-pressed="false"]',
             'Page web',
         );
     }
@@ -479,7 +487,7 @@ final class TestAiControllerTest extends WebTestCase
         $client = self::createClient();
         $client->request('GET', '/test_ai');
 
-        // Quatre chronomètres 7 segments sous l'indicateur « ai-status »,
+        // Quatre chronomètres 7 segments dans le pupitre de gauche,
         // initialement à zéro (HH:MM:SS.CC).
         foreach (['chronoAnalyse', 'chronoReponse', 'chronoTotal', 'chronoSession'] as $target) {
             self::assertSelectorExists(
@@ -492,18 +500,17 @@ final class TestAiControllerTest extends WebTestCase
         }
     }
 
-    public function testPageRendersModelTelemetryInFooter(): void
+    public function testPageRendersModelTelemetryInSidePanel(): void
     {
         $client = self::createClient();
         $client->request('GET', '/test_ai');
 
-        // La télémétrie (modèle, tokens émis / reçus, débit) est logée dans le
-        // pied de page, initialisée à des valeurs neutres.
-        self::assertSelectorExists('.hal-footer .hal-caution__telemetry');
-        self::assertSelectorTextContains('[data-test-ai-target="model"]', '—');
-        self::assertSelectorTextContains('[data-test-ai-target="tokensIn"]', '0');
-        self::assertSelectorTextContains('[data-test-ai-target="tokensOut"]', '0');
-        self::assertSelectorTextContains('[data-test-ai-target="speed"]', '0.0');
+        $telemetry = '.hal-controlpanel .hal-caution__telemetry';
+        self::assertSelectorCount(1, '.hal-caution__telemetry');
+        self::assertSelectorTextSame($telemetry.' [data-test-ai-target="model"]', '—');
+        self::assertSelectorTextSame($telemetry.' [data-test-ai-target="tokensIn"]', '0');
+        self::assertSelectorTextSame($telemetry.' [data-test-ai-target="tokensOut"]', '0');
+        self::assertSelectorTextSame($telemetry.' [data-test-ai-target="speed"]', '0.0');
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('temperatureProvider')]
