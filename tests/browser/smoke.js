@@ -166,9 +166,10 @@ try {
     );
     const modelPicker = page
         .getByRole('banner')
-        .getByRole('group', { name: 'Modèle OpenRouter' });
+        .getByRole('group', { name: 'Modèle', exact: true });
     const model = modelPicker.getByRole('combobox', {
-        name: 'Modèle OpenRouter',
+        name: 'Modèle',
+        exact: true,
     });
     assert.equal(await model.inputValue(), 'openrouter/auto');
     const previousModel = modelPicker.getByRole('button', {

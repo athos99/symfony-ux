@@ -117,6 +117,7 @@ final class TestAiControllerTest extends WebTestCase
         self::createClient()->request('GET', '/test_ai');
 
         self::assertSelectorExists('.hal-header > .hal-header__meta.hal-model-picker');
+        self::assertSelectorTextSame('label[for="ai-model-select"]', 'Modèle');
         self::assertSelectorExists('.hal-header__meta select#ai-model-select.hal-model-picker__control');
         self::assertSelectorCount(2, '.hal-header__meta button.hal-model-picker__control');
         self::assertSelectorNotExists('.hal-header .hal-chip');
