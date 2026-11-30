@@ -350,6 +350,10 @@
         grid-template-areas: 'eye terminal controls';
         grid-template-rows: auto;
     }
+
+    .hal-terminalpanel {
+        margin-block-end: 0;
+    }
 }
 
 .hal-panel {
@@ -507,7 +511,15 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 0.9rem;
+}
+
+/* Répartit les 40 px sur les cinq espaces du pupitre et les quatre des commandes. */
+.hal-eyepanel {
+    gap: calc(0.9rem - 8px);
+}
+
+.hal-controlpanel {
+    gap: calc(0.9rem - 10px);
 }
 
 .hal-panel__label {
@@ -961,7 +973,7 @@
 
 /* --- Terminal CRT (écran sombre enchâssé) --------------------------- */
 .hal-terminalpanel {
-    --hal-terminal-height-offset: 30px;
+    --hal-terminal-height-offset: 40px;
     display: flex;
     flex-direction: column;
 }

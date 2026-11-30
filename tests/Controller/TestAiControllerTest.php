@@ -83,7 +83,8 @@ final class TestAiControllerTest extends WebTestCase
 
         // La console HAL 9000 et son œil réactif (état initial « idle »).
         self::assertSelectorExists('.hal-console');
-        self::assertSelectorExists('[data-test-ai-target="eye"][data-state="idle"]');
+        self::assertSelectorCount(3, '.hal-console__grid > .hal-panel');
+        self::assertSelectorExists('.hal-console__grid > aside.hal-eyepanel [data-test-ai-target="eye"][data-state="idle"]');
         self::assertSelectorNotExists('.hal-caution');
         self::assertSelectorTextSame(
             '.hal-terminal__bar #ai-status[role="status"][data-test-ai-target="status"]',

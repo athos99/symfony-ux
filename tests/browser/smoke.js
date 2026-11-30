@@ -207,11 +207,8 @@ try {
     assert.ok(eyeBounds.x + eyeBounds.width <= terminalBounds.x);
     assert.ok(terminalBounds.x + terminalBounds.width <= controlsBounds.x);
     assert.equal(controlsBounds.y, terminalBounds.y);
-    assert.equal(
-        Math.max(eyeBounds.height, controlsBounds.height) -
-            terminalBounds.height,
-        30,
-    );
+    assert.equal(eyeBounds.height, terminalBounds.height);
+    assert.equal(controlsBounds.height, terminalBounds.height);
 
     const agent = controlsPanel.getByRole('button', { name: 'Standard' });
     const session = controlsPanel.getByRole('button', { name: 'Session' });
@@ -352,9 +349,17 @@ try {
     assert.ok(mobileControlsBounds.x >= 0);
     assert.ok(mobileControlsBounds.x + mobileControlsBounds.width <= 375);
     assert.ok(mobileTerminalBounds.x + mobileTerminalBounds.width <= 375);
+    assert.equal(
+        await eyePanel.evaluate((panel) => getComputedStyle(panel).rowGap),
+        '6.4px',
+    );
+    assert.equal(
+        await controlsPanel.evaluate((panel) => getComputedStyle(panel).rowGap),
+        '4.4px',
+    );
     const mobileTranscript = await conversation.boundingBox();
     assert.ok(mobileTranscript);
-    assert.equal(mobileTranscript.height, 306);
+    assert.equal(mobileTranscript.height, 296);
     assert.ok(
         mobileControlsBounds.y + mobileControlsBounds.height <=
             mobileTerminalBounds.y,
