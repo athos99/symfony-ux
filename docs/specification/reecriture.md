@@ -1,8 +1,8 @@
 # Spécification de réécriture de symfony base
 
-**Version de référence** `436b18c`
+**Version du code de référence** `287f329`
 
-« symfony base » est un site public de démonstration en français. Depuis l’accueil, tout visiteur peut ouvrir une animation Stimulus, une galerie Tailwind CSS et DaisyUI ou une console de conversation avec une IA. La console peut transmettre les échanges précédents au modèle lorsque le visiteur active l’option Session.
+« symfony base » est un site public de démonstration en français. L’accueil donne accès à l’animation Stimulus, à la galerie Tailwind CSS et DaisyUI et aux deux consoles de conversation `/test_ai` et `/ai_hal`. L’option Session permet de transmettre les échanges précédents au modèle. [Spécification du site](site.md) · [Style](style.md)
 
 ## Contrat des routes
 
@@ -14,11 +14,11 @@ Les chemins s’entendent relativement à la racine de l’application. L’inst
 | `GET` | `/test_stimulus` | `app_test_stimulus` | `200`, titre `Test Stimulus · symfony base` |
 | `GET` | `/test_tailwind` | `app_test_tailwind` | `200`, titre `Test Tailwind · symfony base` |
 | `GET` | `/test_ai` | `app_test_ai` | `200`, titre `Test IA · symfony base` |
-| `GET` | `/ai_hal` | `app_ai_hal` | `200`, démo de la console HAL 9000 |
+| `GET` | `/ai_hal` | `app_ai_hal` | `200`, titre `Test IA · symfony base`, en-tête `HAL 9000` |
 | `POST` | `/test_ai/stream` | `app_test_ai_stream` | `200`, flux `text/event-stream`, ou `400` si le choix de modèle est invalide |
 | `POST` | `/test_ai/session/clear` | `app_test_ai_session_clear` | `204`, corps vide |
 
-Dans Symfony, les quatre routes qui affichent une page acceptent actuellement toutes les méthodes. Les deux actions IA sont limitées à `POST`. Les routes de diagnostic Symfony appartiennent à l’environnement de développement. [Contrôleurs](../../src/Controller/)
+L’accueil, `/test_stimulus`, `/test_tailwind` et `/test_ai` déclarent des routes sans restriction de méthode HTTP. La démo `/ai_hal` déclare `GET` et les deux actions IA déclarent `POST`. Les routes de diagnostic Symfony appartiennent à l’environnement de développement. [Contrôleurs](../../src/Controller/) · [Routage Symfony 8.1](https://symfony.com/doc/8.1/routing.html#matching-http-methods)
 
 En développement, la barre Symfony masque les requêtes de génération `/test_ai/stream` dans sa liste AJAX, à la racine du site comme sous un préfixe d’installation. Le profiler enregistre ces requêtes et leurs fiches restent accessibles via `/_profiler`. [Configuration du profiler](../../config/packages/web_profiler.yaml)
 
@@ -44,9 +44,11 @@ Afficher le titre `Tailwind CSS & DaisyUI` et une galerie responsive. La page pr
 
 Le formulaire illustre les champs nom, e-mail, ville, date et message, ainsi qu’une case à cocher, un choix radio et un interrupteur. Les boutons utilisent la soumission et la réinitialisation natives. La page est une vitrine statique. Son formulaire, sa navigation illustrative et ses actions de carte ne déclenchent aucun traitement métier. L’accordéon propose deux sections radio exclusives et ouvre la première au chargement. [Gabarit de la galerie](../../templates/test_tailwind/index.html.twig) · [Avatar](../../public/img/avatar.svg)
 
-## Console de conversation IA
+## Consoles de conversation IA
 
-### Interface et interactions
+Les deux consoles utilisent les actions `/test_ai/stream` et `/test_ai/session/clear`, le même contrôleur Stimulus et les mêmes catalogues de modèles. Chaque page initialise son propre transcript et ses réglages à l’ouverture. Avec le même cookie, l’option Session utilise le même historique serveur depuis les deux pages. [Contrôleur serveur](../../src/Controller/TestAiController.php) · [Contrôleur Stimulus](../../assets/controllers/test-ai_controller.js)
+
+### Interface Test IA
 
 La page `/test_ai` affiche le titre `Test IA` et utilise les utilitaires Tailwind CSS et les composants DaisyUI du thème commun. À partir du point de rupture `lg` (64 rem), la colonne gauche occupe l’espace disponible et regroupe le transcript défilant, la saisie et les actions `Envoyer` et `Effacer`. La colonne droite de 18 rem regroupe le modèle, la température, les boutons Agents, Tools et Options, puis la télémétrie. Sur un écran plus étroit, les réglages suivent la conversation dans la même colonne. [Gabarit](../../templates/test_ai/index.html.twig) · [Thème](../../assets/styles/app.css)
 
@@ -69,6 +71,10 @@ Le sélecteur libellé `Modèle` est une liste déroulante native dans le pannea
 
 Le transcript est une région `role="log"` nommée `Conversation` et peut recevoir le focus pour le défilement au clavier. La saisie est nommée `Votre demande`. Le bouton `Envoyer` déclenche l’envoi. [Contrôleur de la console](../../assets/controllers/test-ai_controller.js) · [Gabarit de la console](../../templates/test_ai/index.html.twig)
 
+### Interface HAL
+
+`/ai_hal` affiche le pupitre avec l’œil, les chronomètres et la température, un terminal de conversation et un panneau de commandes avec les agents, les outils, Session et la télémétrie. Le sélecteur de modèle figure dans l’en-tête. Il comprend la liste native, la position dans le catalogue et deux flèches qui parcourent les modèles en boucle. Les flèches sont désactivées si seul `Automatique` est disponible. Le statut initial est `EN ATTENTE`. L’œil réagit à la frappe, passe en réflexion à l’envoi et signale les erreurs réseau ou HTTP. [Gabarit HAL](../../templates/ai_hal/index.html.twig) · [Comportement](../../assets/controllers/test-ai_controller.js) · [Style](style.md#démo-hal)
+
 ### Agents et appel au modèle
 
 L’interface envoie un identifiant d’agent. Le serveur retire les espaces de bord de cet identifiant et cherche une correspondance exacte, sensible à la casse. Les libellés et identifiants sont affichés par la page. Les instructions système sont définies sur le serveur. [Catalogue des agents](../../src/Agent.php)
@@ -80,13 +86,21 @@ L’interface envoie un identifiant d’agent. Le serveur retire les espaces de 
 | `erudit` | Érudit | Jouer un érudit galant, très poli et flatteur, avec un vocabulaire recherché et une écriture inclusive de politesse. Il est prêt à mentir pour plaire. |
 | `poete` | Poète | S’exprimer uniquement en vers. |
 
-Sans agent sélectionné ou avec un identifiant inconnu, utiliser le texte `Tu es un assistant de démonstration. Réponds de façon concise et pédagogique.` Pour reproduire le style des quatre rôles au plus près, reprendre leurs instructions système exactes dans le catalogue. Tous les rôles passent par le même service Symfony AI. L’appel active le streaming, fixe `max_tokens` à `1024` et transmet la température effective du tour. En mode `Automatique`, `openrouter/auto` délègue le choix du modèle au fournisseur à chaque appel. [Catalogue des agents](../../src/Agent.php) · [Contrôleur IA](../../src/Controller/TestAiController.php) · [Configuration OpenRouter](../../config/packages/ai.yaml)
+Sans agent sélectionné ou avec un identifiant inconnu, utiliser le texte `Tu es un assistant de démonstration. Réponds de façon concise et pédagogique.` Pour reproduire les quatre rôles, reprendre leurs instructions exactes dans le catalogue. Le rôle détermine le message système et le modèle sélectionné détermine le service Symfony AI appelé. L’appel active le streaming, fixe `max_tokens` à `1024` et transmet la température effective du tour. [Catalogue des agents](../../src/Agent.php) · [Contrôleur IA](../../src/Controller/TestAiController.php) · [Configuration IA](../../config/packages/ai.yaml)
 
-À chaque chargement de la console, le serveur consulte directement `GET /api/v1/models/user` avec sa clé OpenRouter. Turbo ne conserve pas la page en cache. Le serveur conserve les modèles qui acceptent et produisent du texte et dont les tarifs d’entrée, de sortie et par requête sont à zéro. Le tarif par requête peut être omis. Les modèles gratuits sont triés par nom après `Automatique` et leur libellé est préfixé par `OpenRouter · `. En mode automatique, OpenRouter applique le tarif du modèle sélectionné. Pour valider un modèle lors de l’envoi d’une demande, le serveur réutilise le catalogue pendant cinq minutes. Si OpenRouter est indisponible, la console propose uniquement le mode automatique. Les envois réutilisent ce résultat de repli pendant trente secondes, et une nouvelle ouverture de la page retente aussitôt la récupération du catalogue. Une clé absente donne également accès au seul mode automatique dans le sélecteur. [Catalogue OpenRouter](../../src/Ai/OpenRouterModelCatalog.php)
+### Catalogues de modèles
 
-La console interroge aussi la passerelle KiloCode via `GET https://ai-gateway.kilo.ai/api/v1/models` avec la clé `KILOCODE_KEY`, à chaque chargement de page. Le serveur conserve les modèles gratuits (champ `isFree` ou tarifs nuls) qui acceptent et produisent du texte, puis les trie par nom. Chaque identifiant KiloCode est préfixé par `kilocode/` (par exemple `kilocode/kilo-auto/free`) pour éviter toute collision avec OpenRouter et pour router la demande. Le libellé est préfixé par `Kilo · `. À l’envoi, un modèle préfixé `kilocode/` est validé dans le catalogue KiloCode, le préfixe est retiré, puis l’appel est confié à l’agent lié à la plateforme `ai.platform.generic.kilocode` ; les autres modèles restent sur l’agent OpenRouter. Une clé absente ou une passerelle indisponible n’ajoute aucun modèle KiloCode au sélecteur. [Catalogue KiloCode](../../src/Ai/KiloCodeModelCatalog.php) · [Configuration de l’agent KiloCode](../../config/packages/ai.yaml)
+Le sélecteur commence par `Automatique` (`openrouter/auto`), puis présente les modèles OpenRouter, KiloCode et OpenCode, triés par nom au sein de chaque fournisseur. Un modèle du catalogue doit accepter et produire du texte. Le mode automatique délègue le choix du modèle à OpenRouter, qui applique le tarif du modèle choisi. [Ordre des catalogues](../../src/Controller/TestAiController.php)
 
-La console interroge de la même façon la passerelle OpenCode via `GET https://opencode.ai/inference/openai/v1/models` avec la clé `OPENCODE_KEY`. Le serveur conserve les modèles gratuits (coût d’entrée et de sortie nul) qui acceptent et produisent du texte, puis les trie par nom. Chaque identifiant OpenCode est préfixé par `opencode/` (par exemple `opencode/big-pickle`) et libellé `OpenCode · …`. À l’envoi, un modèle préfixé `opencode/` est validé dans le catalogue OpenCode, le préfixe est retiré, puis l’appel est confié à l’agent lié à la plateforme `ai.platform.generic.opencode`. Une clé absente ou une passerelle indisponible n’ajoute aucun modèle OpenCode au sélecteur. [Catalogue OpenCode](../../src/Ai/OpenCodeModelCatalog.php) · [Configuration de l’agent OpenCode](../../config/packages/ai.yaml)
+À chaque ouverture, le serveur rafraîchit le catalogue de chaque fournisseur dont la clé est configurée. Les deux pages désactivent la mise en cache des aperçus Turbo. Pour valider une sélection à l’envoi, le serveur réutilise le résultat d’un catalogue pendant cinq minutes après une réponse valide, ou trente secondes en cas d’échec. Pour un fournisseur sans clé ou indisponible, le catalogue distant est vide. La liste présente `Automatique` et les options des fournisseurs qui ont répondu. [Chargement des catalogues](../../src/Controller/TestAiController.php) · [Gabarit Test IA](../../templates/test_ai/index.html.twig) · [Gabarit HAL](../../templates/ai_hal/index.html.twig)
+
+| Fournisseur | Catalogue interrogé par `GET` et clé serveur | Filtre des modèles textuels gratuits | Libellé et identifiant |
+| --- | --- | --- | --- |
+| OpenRouter | `https://openrouter.ai/api/v1/models/user`, `OPENROUTER_KEY` | Tarifs d’entrée, de sortie et par requête à zéro. Le tarif par requête est facultatif. | `OpenRouter · …`, identifiant du fournisseur. [Catalogue](../../src/Ai/OpenRouterModelCatalog.php) |
+| KiloCode | `https://ai-gateway.kilo.ai/api/v1/models`, `KILOCODE_KEY` | `isFree: true` ou mêmes tarifs nuls que pour OpenRouter. | `Kilo · …`, préfixe `kilocode/`. [Catalogue](../../src/Ai/KiloCodeModelCatalog.php) |
+| OpenCode | `https://opencode.ai/inference/openai/v1/models`, `OPENCODE_KEY` | Coûts d’entrée et de sortie du texte à zéro. | `OpenCode · …`, préfixe `opencode/`. [Catalogue](../../src/Ai/OpenCodeModelCatalog.php) |
+
+Hors mode automatique, valider l’identifiant complet contre les catalogues et vérifier la prise en charge des outils si le tour en demande. Retirer `kilocode/` ou `opencode/` avant de transmettre l’identifiant à la plateforme correspondante. Les identifiants OpenRouter sont transmis tels quels. [Contrôleur IA](../../src/Controller/TestAiController.php) · [Configuration des plateformes](../../config/packages/ai.yaml)
 
 ### Outils du modèle
 
@@ -135,7 +149,7 @@ L’ordre est `message` zéro à plusieurs fois, puis `usage`, `references` et `
 | --- | --- | --- |
 | Transcript visible | Mémoire JavaScript de la page | Contient tous les tours affichés sur la page, quel que soit le réglage Session. Un rechargement démarre un transcript vide. |
 | Réglages de la console | Mémoire de la page | Agent actif, modèle, outils actifs, mode Session et température sont des réglages du prochain envoi. À l’ouverture, ils reviennent aux valeurs initiales. |
-| Historique envoyé au modèle | Session serveur identifiée par le cookie Symfony | Stocker sous `test_ai.history` une liste ordonnée de paires `{user: string, assistant: string}`. Les entrées mal formées sont ignorées. L’historique est commun aux agents pour une même session HTTP. |
+| Historique envoyé au modèle | Session serveur identifiée par le cookie Symfony | Stocker sous `test_ai.history` une liste ordonnée de paires `{user: string, assistant: string}`. Les entrées mal formées sont ignorées. L’historique est commun aux agents et aux deux consoles pour une même session HTTP. |
 
 Avec Session activée, le serveur ajoute à chaque requête les paires existantes dans leur ordre d’origine puis enregistre le nouveau tour à la fin de la génération, avant `usage` et `done`. Le code actuel enregistre également une réponse vide ou le message d’erreur produit par le serveur. Avec Session désactivée, le modèle reçoit seulement le prompt système et la demande courante. L’historique déjà stocké reste disponible pour une activation ultérieure, y compris après rechargement avec le même cookie. Il n’existe pas de commande de restauration du transcript visible. Le code ne fixe ni plafond de tours ni durée de conservation distincte de celle de la session PHP.
 
@@ -160,7 +174,7 @@ La télémétrie affiche le nom du modèle fourni par `usage.model`, les tokens 
 | --- | --- |
 | Serveur | Symfony `8.1.*`, Twig et front controller `public/index.php`. Le projet déclare PHP `>=8.4`. Les versions verrouillées de composants Symfony exigent PHP `>=8.4.1`. L’exécution de référence a été vérifiée avec PHP `8.5.13`. |
 | Frontend | Symfony Reprise, Vite, Stimulus, Turbo, Tailwind CSS 4, DaisyUI 5 et Marked. Le build utilise Yarn 1.22 avec Node.js 26 dans `php85`. Reprise 1.5 accepte les branches Node.js 22 à partir de 22.18, 24 à partir de 24.11, ou 26 et ultérieures. L’entrée `assets/app.js` compile vers `public/build/`, que Twig référence avec les fonctions Reprise. |
-| Configuration IA | `OPENROUTER_KEY` côté serveur pour OpenRouter. Le navigateur échange avec Symfony sur la même origine. En environnement `test`, un double déterministe fournit le flux. |
+| Configuration IA | `OPENROUTER_KEY`, `KILOCODE_KEY` et `OPENCODE_KEY` côté serveur pour les fournisseurs correspondants. Le navigateur échange avec Symfony sur la même origine. En environnement `test`, un double déterministe fournit le flux. |
 | Données | Les interactions de ces pages utilisent la session Symfony et la mémoire du navigateur. `DATABASE_URL` configure Doctrine pour PostgreSQL. Le projet ne définit aucune entité métier ni migration applicative. |
 | Déploiement | La spécification de site demande un accès web sur le port 80. L’environnement local expose le site sur `http://localhost:1085/symfony-ux/public/`. Servir les fichiers publics, router les autres chemins vers Symfony et laisser le flux SSE passer progressivement, sans mise en tampon par l’intermédiaire HTTP. |
 
@@ -182,10 +196,11 @@ Dans le conteneur `php85`, depuis `/var/www/symfony-ux`, installer les dépendan
 | Agents et température | Le rôle sélectionné modifie le seul message système du contexte. Un agent inconnu utilise le prompt général. Les valeurs proches et hors bornes arrivent au fournisseur dans l’intervalle `[0, 2]`. |
 | Mémoire | Avec le même cookie, envoyer deux tours en mode Session et vérifier que le second inclut le premier. Désactiver puis réactiver Session. Vérifier que le mode désactivé omet l’historique et que le mode réactivé le réutilise. Appeler l’effacement, vérifier le `204`, puis vérifier que le tour suivant repart d’un contexte vide. |
 | Mise en page de `/test_ai` | Vérifier la grande colonne Conversation à gauche et la colonne Réglages à droite sur grand écran. À 375 px, vérifier l’ordre Conversation puis Réglages et l’absence de défilement horizontal. Vérifier que la page utilise le thème commun et que le contenu généré est également dépourvu de classes du pupitre. |
+| Démo `/ai_hal` | Vérifier l’en-tête HAL 9000, la présence de l’œil dans son état initial et les quatre chronomètres à zéro. Vérifier la présence du sélecteur natif et de ses flèches dans l’en-tête, puis l’accès au terminal sur petit écran. |
 | Interface IA | Utiliser les boutons et le curseur au clavier. Vérifier que le transcript, les états et la télémétrie suivent le flux, puis que le focus revient dans la zone de saisie. Vérifier qu’`Effacer` vide le transcript et réinitialise la télémétrie tout en conservant les réglages. |
 | Erreurs et annulation | Simuler une exception fournisseur, une réponse HTTP en erreur et une interruption du flux. Vérifier le rendu correspondant et l’état du bouton `Envoyer`. Effacer pendant un flux et vérifier la remise à zéro de l’affichage. |
 
-Les tests de référence utilisent PHPUnit pour les routes et le contrat IA, Behat pour le site et son style, et Playwright avec axe-core pour les parcours navigateur. Le smoke test versionné applique axe sur l’accueil et parcourt Stimulus, Tailwind et la console IA avec le double de test. [Tests fonctionnels](../../tests/Controller/) · [Agent simulé](../../tests/Mock/StreamingAgent.php) · [Scénarios Behat](../../features/) · [Smoke test](../../tests/browser/smoke.js)
+Les tests de référence utilisent PHPUnit pour les routes et le contrat IA, Behat pour le site et son style, et Playwright avec axe-core pour les parcours navigateur. Le smoke test versionné applique axe sur l’accueil, ouvre les quatre démos et vérifie l’envoi, la télémétrie et l’effacement sur `/test_ai` avec le double de test. [Tests fonctionnels](../../tests/Controller/) · [Agent simulé](../../tests/Mock/StreamingAgent.php) · [Scénarios Behat](../../features/) · [Smoke test](../../tests/browser/smoke.js)
 
 Le harnais s’exécute dans `php85`. Le mode `bin/verify --fast` lance aussi Biome, PHP CS Fixer, PHPStan, Rector et Behat. Les scénarios Behat de site vérifient le CSS compilé. Générer ce build avec `yarn build` s’il manque ou si Reprise pointe vers le serveur Vite. Le harnais complet détecte PostgreSQL et valide le schéma lorsque la base est joignable. `--with-db` exige cette validation. `--skip-db` rétablit le comportement par défaut, qui garde la détection active en mode complet. [Consignes du dépôt](../../AGENTS.md) · [Harnais](../../bin/verify) · [Contexte Behat](../../tests/Behat/Context/SiteContext.php)
 
@@ -195,12 +210,11 @@ Le harnais s’exécute dans `php85`. Le mode `bin/verify --fast` lance aussi Bi
 | --- | --- |
 | Locale | La spécification, la configuration Symfony et les consignes du dépôt utilisent `fr_CH`. Le gabarit commun convertit cette locale en `fr-CH` pour le document HTML. |
 | Clé OpenRouter | `config/packages/ai.yaml` lit `OPENROUTER_KEY`. Le fichier `.env` versionné déclare `OPENROUTER_API_KEY`. Pour les appels réels, fournir `OPENROUTER_KEY` dans l’environnement serveur ou dans `.env.local`. |
-| Clé KiloCode | La plateforme `generic.kilocode` et le catalogue KiloCode lisent `KILOCODE_KEY` (avec repli vide via `env(default::…)`). Fournir `KILOCODE_KEY` dans l’environnement serveur ou dans `.env.local` pour que les modèles KiloCode apparaissent et soient appelés. |
-| Clé OpenCode | La plateforme `generic.opencode` et le catalogue OpenCode lisent `OPENCODE_KEY` (avec repli vide via `env(default::…)`). Fournir `OPENCODE_KEY` dans l’environnement serveur ou dans `.env.local` pour que les modèles OpenCode apparaissent et soient appelés. |
+| Clés KiloCode et OpenCode | Les plateformes lisent les variables `KILOCODE_KEY` et `OPENCODE_KEY`. Chaque catalogue utilise un repli vide si sa variable est absente. Fournir la clé du fournisseur dans l’environnement serveur ou dans `.env.local` pour proposer et appeler ses modèles. |
 | Rôle Poète | La documentation de la démo décrit des rimes et alexandrins. Le catalogue demande de s’exprimer uniquement en vers. |
 | Fin anormale du flux | Sur `/ai_hal`, la réception de `done` ou une annulation explicite figent les chronomètres. Les chemins d’erreur réseau et de fermeture sans `done` peuvent laisser les compteurs défiler. Pour la réécriture, décider si ces chemins doivent figer les temps et signaler explicitement l’interruption. |
 | Effacement et requêtes simultanées | L’interface lance l’effacement en arrière-plan et autorise un nouvel envoi aussitôt. Le résultat d’un effacement concurrent avec une génération ou avec un autre onglet reste à définir et à vérifier si ce cas doit offrir une garantie. |
 | Validation aux frontières | Fixer, si nécessaire, le comportement attendu pour les demandes vides envoyées directement à l’API, les limites d’historique et le rendu des liens et images provenant du Markdown du modèle. Le code de référence échappe le HTML brut et ne définit pas de politique applicative dédiée pour les URL Markdown. |
-| Accessibilité des annonces IA | La barre du terminal présente `#ai-status` avec `role="status"` pour annoncer les changements d’état. La télémétrie du modèle est accessible dans le panneau de commandes. Pour la réécriture, étendre la vérification axe à cette page. |
+| Accessibilité des annonces IA | Les deux consoles présentent `#ai-status` avec `role="status"` pour annoncer les changements d’état. Sur `/test_ai`, la télémétrie est exposée comme liste de définitions dans les réglages. L’extension du contrôle axe aux deux consoles reste à faire. |
 
 Sources des écarts et cas limites. [Consignes du dépôt](../../AGENTS.md) · [Locale](../../config/packages/translation.yaml) · [Documentation IA existante](../test_ai.md) · [Contrôleur serveur](../../src/Controller/TestAiController.php) · [Contrôleur client](../../assets/controllers/test-ai_controller.js) · [Gabarit IA](../../templates/test_ai/index.html.twig)
