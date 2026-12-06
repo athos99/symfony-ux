@@ -67,11 +67,13 @@ final class TestAiController extends AbstractController
     #[Route('/test_ai', name: 'app_test_ai')]
     public function index(OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode): Response
     {
-        return $this->render('test_ai/index.html.twig', [
-            'agents' => Agent::all(),
-            'tools' => self::TOOLS,
-            'models' => $openRouter->choices(refresh: true) + $kiloCode->choices(refresh: true) + $openCode->choices(refresh: true),
-        ]);
+        return $this->renderTerminal('test_ai/index.html.twig', $openRouter, $kiloCode, $openCode);
+    }
+
+    #[Route('/ai_hal', name: 'app_ai_hal', methods: ['GET'])]
+    public function ai_hal(OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode): Response
+    {
+        return $this->renderTerminal('ai_hal/index.html.twig', $openRouter, $kiloCode, $openCode);
     }
 
     /**
@@ -310,6 +312,15 @@ final class TestAiController extends AbstractController
         $session->save();
 
         return new Response('', Response::HTTP_NO_CONTENT);
+    }
+
+    private function renderTerminal(string $template, OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode): Response
+    {
+        return $this->render($template, [
+            'agents' => Agent::all(),
+            'tools' => self::TOOLS,
+            'models' => $openRouter->choices(refresh: true) + $kiloCode->choices(refresh: true) + $openCode->choices(refresh: true),
+        ]);
     }
 
     /**

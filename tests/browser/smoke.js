@@ -106,7 +106,7 @@ try {
         'La page doit déclarer un favicon (link[rel="icon"]).',
     );
 
-    for (const path of ['test_stimulus', 'test_tailwind']) {
+    for (const path of ['test_stimulus', 'test_tailwind', 'ai_hal']) {
         const routeResponse = await page.goto(new URL(path, baseUrl).href, {
             waitUntil: 'networkidle',
         });
@@ -164,80 +164,60 @@ try {
             .getAttribute('content'),
         'no-cache',
     );
-    const modelPicker = page
-        .getByRole('banner')
-        .getByRole('group', { name: 'Modèle', exact: true });
-    const model = modelPicker.getByRole('combobox', {
+    const controlsPanel = page.getByRole('complementary', { name: 'Réglages' });
+    const model = controlsPanel.getByRole('combobox', {
         name: 'Modèle',
         exact: true,
     });
     assert.equal(await model.inputValue(), 'openrouter/auto');
-    const previousModel = modelPicker.getByRole('button', {
-        name: 'Modèle précédent',
-    });
-    const nextModel = modelPicker.getByRole('button', {
-        name: 'Modèle suivant',
-    });
-    await previousModel.press('Enter');
+    await model.selectOption('demo/vega:free');
     assert.equal(await model.inputValue(), 'demo/vega:free');
-    await modelPicker
-        .getByText('Outils indisponibles pour ce modèle.')
-        .waitFor();
-    await nextModel.click();
-    assert.equal(await model.inputValue(), 'openrouter/auto');
-    await nextModel.click();
-    assert.equal(await model.inputValue(), 'demo/aster');
+    const toolsNotice = controlsPanel.getByText(
+        'Outils indisponibles pour ce modèle.',
+    );
+    await toolsNotice.waitFor();
+    await model.selectOption('demo/aster');
+    await toolsNotice.waitFor({ state: 'hidden' });
 
-    const eyePanel = page.getByRole('complementary', {
-        name: 'Pupitre de HAL 9000',
+    const conversationPanel = page.getByRole('region', {
+        name: 'Conversation',
     });
-    const terminalPanel = page.getByRole('region', {
-        name: 'Terminal de chat',
-    });
-    const status = terminalPanel.getByRole('status');
-    assert.equal(await page.locator('.hal-caution').count(), 0);
-    await status.getByText('EN ATTENTE', { exact: true }).waitFor();
-    const controlsPanel = page.getByRole('complementary', {
-        name: 'Commandes',
-    });
-    const eyeBounds = await eyePanel.boundingBox();
-    const terminalBounds = await terminalPanel.boundingBox();
+    const status = conversationPanel.getByRole('status');
+    await status.getByText('En attente', { exact: true }).waitFor();
+    const conversationBounds = await conversationPanel.boundingBox();
     const controlsBounds = await controlsPanel.boundingBox();
-    assert.ok(eyeBounds && terminalBounds && controlsBounds);
-    assert.ok(eyeBounds.x + eyeBounds.width <= terminalBounds.x);
-    assert.ok(terminalBounds.x + terminalBounds.width <= controlsBounds.x);
-    assert.equal(controlsBounds.y, terminalBounds.y);
-    assert.equal(eyeBounds.height, terminalBounds.height);
-    assert.equal(controlsBounds.height, terminalBounds.height);
+    assert.ok(conversationBounds && controlsBounds);
+    assert.ok(
+        conversationBounds.x + conversationBounds.width <= controlsBounds.x,
+    );
+    assert.ok(conversationBounds.width > controlsBounds.width);
+    assert.equal(controlsBounds.y, conversationBounds.y);
 
-    const agent = controlsPanel.getByRole('button', { name: 'Standard' });
-    const session = controlsPanel.getByRole('button', { name: 'Session' });
+    const agent = controlsPanel
+        .getByRole('group', { name: 'Agents' })
+        .getByRole('button', { name: 'Standard' });
+    const session = controlsPanel
+        .getByRole('group', { name: 'Options' })
+        .getByRole('button', { name: 'Session' });
     for (const button of [agent, session]) {
         assert.equal(await button.getAttribute('aria-pressed'), 'false');
-        await button.click();
+        await button.press('Enter');
         assert.equal(await button.getAttribute('aria-pressed'), 'true');
-        await button.click();
-        assert.equal(await button.getAttribute('aria-pressed'), 'false');
     }
+
+    const temperature = controlsPanel.getByRole('slider', {
+        name: 'Température',
+    });
+    const temperatureValue = controlsPanel.locator('output');
+    assert.equal(await temperatureValue.textContent(), '0.7');
+    await temperature.press('ArrowRight');
+    assert.equal(await temperatureValue.textContent(), '0.8');
 
     const tools = controlsPanel.getByRole('group', { name: 'Tools' });
     const wikipedia = tools.getByRole('button', { name: 'Wikipédia' });
     const webPage = tools.getByRole('button', { name: 'Page web' });
     assert.equal(await wikipedia.getAttribute('aria-pressed'), 'false');
     assert.equal(await webPage.getAttribute('aria-pressed'), 'false');
-
-    const readControlStyle = (control) => {
-        const { backgroundImage, color, fontFamily, fontSize, fontWeight } =
-            getComputedStyle(control);
-        return { backgroundImage, color, fontFamily, fontSize, fontWeight };
-    };
-    const toolStyle = await webPage.evaluate(readControlStyle);
-    for (const control of [model, previousModel, nextModel]) {
-        assert.deepEqual(await control.evaluate(readControlStyle), {
-            ...toolStyle,
-            color: 'rgb(0, 0, 0)',
-        });
-    }
 
     await wikipedia.click();
     await webPage.click();
@@ -255,15 +235,19 @@ try {
         send.click(),
     ]);
     assert.equal(firstTurn.postDataJSON().model, 'demo/aster');
+    assert.equal(firstTurn.postDataJSON().agent, 'standard');
+    assert.equal(firstTurn.postDataJSON().session, true);
+    assert.equal(firstTurn.postDataJSON().temperature, 0.8);
     assert.deepEqual(firstTurn.postDataJSON().tools, ['wikipedia', 'web_page']);
     await conversation.getByText('Bonjour, monde !', { exact: true }).waitFor();
     await status.getByText('Terminé.', { exact: true }).waitFor();
-    const answers = conversation.locator('.hal-msg--ai');
+    await conversationPanel.locator('textarea:focus').waitFor();
+    const answers = conversation.locator('[data-message-role="ai"]');
     const firstAnswer = answers.nth(0);
     await firstAnswer
         .getByText('Outils utilisés : Wikipédia, Page web', { exact: true })
         .waitFor();
-    const telemetry = controlsPanel.getByRole('group', {
+    const telemetry = controlsPanel.getByRole('region', {
         name: 'Télémétrie du modèle',
     });
     assert.equal(
@@ -295,6 +279,7 @@ try {
     }
 
     await wikipedia.click();
+    await session.click();
     assert.equal(await wikipedia.getAttribute('aria-pressed'), 'false');
     assert.equal(await webPage.getAttribute('aria-pressed'), 'true');
     await model.selectOption('openrouter/auto');
@@ -306,6 +291,7 @@ try {
         send.click(),
     ]);
     assert.equal(secondTurn.postDataJSON().model, 'openrouter/auto');
+    assert.equal(secondTurn.postDataJSON().session, false);
     assert.deepEqual(secondTurn.postDataJSON().tools, ['web_page']);
     await conversation
         .getByText('Bonjour, monde !', { exact: true })
@@ -317,53 +303,37 @@ try {
         .waitFor();
     assert.equal(await secondAnswer.getByRole('link').count(), 0);
     assert.equal(await firstAnswer.getByRole('link').count(), 2);
-
-    await page.setViewportSize({ width: 1000, height: 800 });
-    const tabletEyeBounds = await eyePanel.boundingBox();
-    const tabletControlsBounds = await controlsPanel.boundingBox();
-    const tabletTerminalBounds = await terminalPanel.boundingBox();
-    assert.ok(tabletEyeBounds && tabletControlsBounds && tabletTerminalBounds);
-    assert.ok(
-        tabletEyeBounds.x + tabletEyeBounds.width <= tabletControlsBounds.x,
-    );
-    assert.equal(tabletControlsBounds.x, tabletTerminalBounds.x);
-    assert.ok(
-        tabletControlsBounds.y + tabletControlsBounds.height <=
-            tabletTerminalBounds.y,
+    await status.getByText('Terminé.', { exact: true }).waitFor();
+    assert.equal(
+        await page.locator('[class^="hal-"], [class*=" hal-"]').count(),
+        0,
     );
 
     await page.setViewportSize({ width: 375, height: 800 });
-    await model.scrollIntoViewIfNeeded();
-    const pickerBounds = await modelPicker.boundingBox();
-    assert.ok(
-        pickerBounds &&
-            pickerBounds.x >= 0 &&
-            pickerBounds.x + pickerBounds.width <= 375,
-    );
-    await previousModel.click();
+    await model.selectOption('demo/vega:free');
     assert.equal(await model.inputValue(), 'demo/vega:free');
-    await session.scrollIntoViewIfNeeded();
     const mobileControlsBounds = await controlsPanel.boundingBox();
-    const mobileTerminalBounds = await terminalPanel.boundingBox();
-    assert.ok(mobileControlsBounds && mobileTerminalBounds);
-    assert.ok(mobileControlsBounds.x >= 0);
-    assert.ok(mobileControlsBounds.x + mobileControlsBounds.width <= 375);
-    assert.ok(mobileTerminalBounds.x + mobileTerminalBounds.width <= 375);
-    assert.equal(
-        await eyePanel.evaluate((panel) => getComputedStyle(panel).rowGap),
-        '6.4px',
-    );
-    assert.equal(
-        await controlsPanel.evaluate((panel) => getComputedStyle(panel).rowGap),
-        '4.4px',
-    );
-    const mobileTranscript = await conversation.boundingBox();
-    assert.ok(mobileTranscript);
-    assert.equal(mobileTranscript.height, 296);
+    const mobileConversationBounds = await conversationPanel.boundingBox();
+    assert.ok(mobileControlsBounds && mobileConversationBounds);
+    assert.equal(mobileControlsBounds.x, mobileConversationBounds.x);
+    assert.equal(mobileControlsBounds.width, mobileConversationBounds.width);
     assert.ok(
-        mobileControlsBounds.y + mobileControlsBounds.height <=
-            mobileTerminalBounds.y,
+        mobileConversationBounds.y + mobileConversationBounds.height <=
+            mobileControlsBounds.y,
     );
+    assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        375,
+    );
+    await conversationPanel.getByRole('button', { name: 'Effacer' }).click();
+    await status.getByText('En attente', { exact: true }).waitFor();
+    assert.equal(await answers.count(), 0);
+    assert.equal(
+        await telemetry.locator('[data-test-ai-target="model"]').textContent(),
+        '—',
+    );
+    assert.equal(await model.inputValue(), 'demo/vega:free');
+    assert.equal(await temperatureValue.textContent(), '0.8');
 
     // Accessibilité : aucune violation axe bloquante (critical/serious).
     await page.goto(baseUrl, { waitUntil: 'networkidle' });

@@ -33,6 +33,17 @@ final class TestAiControllerTest extends WebTestCase
         self::assertSelectorTextContains('title', 'symfony base');
     }
 
+    public function testAiHalRendersTheChatConsole(): void
+    {
+        self::createClient()->request('GET', '/ai_hal');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('title', 'symfony base');
+        self::assertSelectorTextContains('h1', 'HAL 9000');
+        self::assertSelectorExists('textarea[data-test-ai-target="terminal"]');
+        self::assertSelectorExists('#ai-model-select option[value="openrouter/auto"]');
+    }
+
     #[\PHPUnit\Framework\Attributes\WithEnvironmentVariable('OPENROUTER_KEY', '')]
     public function testDevelopmentToolbarHidesOnlyGenerationRequestsFromAjaxList(): void
     {
@@ -59,7 +70,7 @@ final class TestAiControllerTest extends WebTestCase
         $client = self::createClient();
         $client->request('GET', '/test_ai');
 
-        self::assertSelectorExists('div[data-controller="test-ai"]');
+        self::assertSelectorExists('main[data-controller="test-ai"]');
         self::assertSelectorExists('textarea[data-test-ai-target="terminal"]');
         self::assertSelectorExists('button[data-test-ai-target="submit"]');
         self::assertSelectorExists('#ai-output');
@@ -72,14 +83,23 @@ final class TestAiControllerTest extends WebTestCase
 
         // Le transcript est rendu dans une zone dédiée (Markdown côté client),
         // distincte de la zone de saisie (textarea).
-        self::assertSelectorExists('.hal-terminalpanel .hal-terminal__field > [data-test-ai-target="screen"]');
-        self::assertSelectorExists('.hal-terminal__composer textarea[data-test-ai-target="terminal"]');
+        self::assertSelectorExists('section[aria-labelledby="ai-conversation-label"] [data-test-ai-target="screen"][role="log"]');
+        self::assertSelectorExists('section[aria-labelledby="ai-conversation-label"] textarea[data-test-ai-target="terminal"]');
     }
 
-    public function testPageRendersHalConsoleAndReactiveEye(): void
+    public function testPageUsesTheSharedThemeWithoutHalElements(): void
+    {
+        self::createClient()->request('GET', '/test_ai');
+
+        self::assertSelectorTextSame('h1', 'Test IA');
+        self::assertSelectorNotExists('[class^="hal-"], [class*=" hal-"], [data-test-ai-target="eye"], [role="timer"]');
+        self::assertSelectorTextSame('#ai-status[role="status"]', 'En attente');
+    }
+
+    public function testHalPageRendersTheReactiveEye(): void
     {
         $client = self::createClient();
-        $client->request('GET', '/test_ai');
+        $client->request('GET', '/ai_hal');
 
         // La console HAL 9000 et son œil réactif (état initial « idle »).
         self::assertSelectorExists('.hal-console');
@@ -99,17 +119,15 @@ final class TestAiControllerTest extends WebTestCase
 
         // La commande de température est un curseur borné [0, 2] avec sa valeur.
         self::assertSelectorExists(
-            'input[data-test-ai-target="temperature"][type="range"][min="0"][max="2"]',
+            'aside input[data-test-ai-target="temperature"][type="range"][min="0"][max="2"][step="0.1"][value="0.7"]',
         );
-        self::assertSelectorExists('output[data-test-ai-target="temperatureValue"]');
+        self::assertSelectorTextSame('aside output[data-test-ai-target="temperatureValue"]', '0.7');
     }
 
     public function testPageShowsOnlyFreeChatModelsAlphabeticallyAfterAutomaticMode(): void
     {
         $crawler = self::createClient()->request('GET', '/test_ai');
 
-        self::assertSelectorExists('button[aria-label="Modèle précédent"]:not([disabled])');
-        self::assertSelectorExists('button[aria-label="Modèle suivant"]:not([disabled])');
         self::assertSelectorExists('#ai-model-select option[selected][value="openrouter/auto"]');
         self::assertSame(
             ['Automatique', 'OpenRouter · Aster', 'OpenRouter · Vega (gratuit)'],
@@ -117,16 +135,13 @@ final class TestAiControllerTest extends WebTestCase
         );
     }
 
-    public function testPageDisplaysModelPickerInHeaderWithStyledControls(): void
+    public function testPageDisplaysNativeModelSelectorInSettings(): void
     {
         self::createClient()->request('GET', '/test_ai');
 
-        self::assertSelectorExists('.hal-header > .hal-header__meta.hal-model-picker');
-        self::assertSelectorTextSame('label[for="ai-model-select"]', 'Modèle');
-        self::assertSelectorExists('.hal-header__meta select#ai-model-select.hal-model-picker__control');
-        self::assertSelectorCount(2, '.hal-header__meta button.hal-model-picker__control');
-        self::assertSelectorNotExists('.hal-header .hal-chip');
-        self::assertSelectorNotExists('.hal-terminal #ai-model-select');
+        self::assertSelectorTextSame('aside label[for="ai-model-select"]', 'Modèle');
+        self::assertSelectorExists('aside select#ai-model-select.select');
+        self::assertSelectorNotExists('button[aria-controls="ai-model-select"]');
     }
 
     public function testPageRefreshesTheOpenRouterCatalogEvenWhenCached(): void
@@ -166,9 +181,7 @@ final class TestAiControllerTest extends WebTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('#ai-model-select option:only-child', 'Automatique');
-        self::assertSelectorExists('button[aria-label="Modèle précédent"][disabled]');
-        self::assertSelectorExists('button[aria-label="Modèle suivant"][disabled]');
-        self::assertSelectorTextContains('.hal-model-picker', 'Seul le mode automatique est disponible.');
+        self::assertSelectorTextContains('aside', 'Seul le mode automatique est disponible.');
     }
 
     public function testPageListsKiloCodeFreeTextModelsWithPrefix(): void
@@ -356,7 +369,7 @@ final class TestAiControllerTest extends WebTestCase
         $client = self::createClient();
         $client->request('GET', '/test_ai');
 
-        // Le sélecteur d'agent de l'en-tête expose un bouton par rôle prédéfini,
+        // Le groupe Agents expose un bouton par rôle prédéfini,
         // tous inactifs par défaut (aria-pressed="false").
         foreach (Agent::all() as $agent) {
             self::assertSelectorExists(
@@ -401,17 +414,16 @@ final class TestAiControllerTest extends WebTestCase
         $client = self::createClient();
         $client->request('GET', '/test_ai');
 
-        self::assertSelectorExists('.hal-console__grid > aside.hal-controlpanel');
-        self::assertSelectorExists('.hal-controlpanel button[data-test-ai-target="agent"]');
-        self::assertSelectorExists('.hal-controlpanel button[data-test-ai-target="session"]');
-        self::assertSelectorNotExists('.hal-header button.hal-agent');
-        self::assertSelectorTextSame('.hal-controlpanel #ai-tools-label', 'Tools');
+        self::assertSelectorTextSame('aside #ai-controls-label', 'Réglages');
+        self::assertSelectorExists('aside button[data-test-ai-target="agent"]');
+        self::assertSelectorExists('aside button[data-test-ai-target="session"]');
+        self::assertSelectorCount(3, 'aside fieldset > legend');
         self::assertSelectorTextSame(
-            '.hal-controlpanel [aria-labelledby="ai-tools-label"] button[data-tool-id="wikipedia"][aria-pressed="false"]',
+            'aside fieldset button[data-tool-id="wikipedia"][aria-pressed="false"]',
             'Wikipédia',
         );
         self::assertSelectorTextSame(
-            '.hal-controlpanel [aria-labelledby="ai-tools-label"] button[data-tool-id="web_page"][aria-pressed="false"]',
+            'aside fieldset button[data-tool-id="web_page"][aria-pressed="false"]',
             'Page web',
         );
     }
@@ -483,10 +495,10 @@ final class TestAiControllerTest extends WebTestCase
         self::assertStringContainsString('assistant de démonstration', (string) $system->getContent());
     }
 
-    public function testPageRendersFourChronometersInitialisedToZero(): void
+    public function testHalPageRendersFourChronometersInitialisedToZero(): void
     {
         $client = self::createClient();
-        $client->request('GET', '/test_ai');
+        $client->request('GET', '/ai_hal');
 
         // Quatre chronomètres 7 segments dans le pupitre de gauche,
         // initialement à zéro (HH:MM:SS.CC).
@@ -506,8 +518,8 @@ final class TestAiControllerTest extends WebTestCase
         $client = self::createClient();
         $client->request('GET', '/test_ai');
 
-        $telemetry = '.hal-controlpanel .hal-caution__telemetry';
-        self::assertSelectorCount(1, '.hal-caution__telemetry');
+        $telemetry = 'aside section[aria-labelledby="ai-telemetry-label"]';
+        self::assertSelectorTextSame($telemetry.' h3', 'Télémétrie du modèle');
         self::assertSelectorTextSame($telemetry.' [data-test-ai-target="model"]', '—');
         self::assertSelectorTextSame($telemetry.' [data-test-ai-target="tokensIn"]', '0');
         self::assertSelectorTextSame($telemetry.' [data-test-ai-target="tokensOut"]', '0');

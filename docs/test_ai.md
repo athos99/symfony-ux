@@ -17,7 +17,7 @@ Navigateur (Stimulus)                Serveur (Symfony)
 2. lit le flux SSE    ◀──SSE────────  AgentInterface::call(..., stream: true)
 3. renderStreamMessage()             pour chaque TextDelta → ServerEvent(Turbo Stream)
    met à jour #ai-output
-4. recopie dans le textarea
+4. affiche la réponse dans la conversation
 ```
 
 ## Fichiers créés / modifiés
@@ -28,7 +28,7 @@ Navigateur (Stimulus)                Serveur (Symfony)
 | `composer.json` | Ajout de `symfony/ai-bundle`, `symfony/ai-agent`, `symfony/ai-open-router-platform`. |
 | `src/Controller/TestAiController.php` | Page + endpoint SSE de streaming. |
 | `src/Agent.php` | Définition des rôles d'agent (identifiant, nom, description). |
-| `templates/test_ai/index.html.twig` | Page du terminal (textarea + boutons + zone Turbo). |
+| `templates/test_ai/index.html.twig` | Conversation, saisie et réglages avec le thème commun. |
 | `templates/test_ai/_stream.html.twig` | Fragments Turbo Stream (`update` / `end`). |
 | `assets/controllers/test-ai_controller.js` | Contrôleur Stimulus (fetch SSE + rendu Turbo). |
 | `config/services_test.yaml` | Surcharge l'agent par un `MockAgent` en environnement de test. |
@@ -142,23 +142,24 @@ yield new ServerEvent($turboStreamHtml, 'message'); // ... puis 'done' à la fin
   SSE (séparés par une ligne vide) et appelle `processEvent()`.
 - **`processEvent()`** : pour chaque événement, appelle
   `renderStreamMessage(data)` de **Turbo** (qui applique le `<turbo-stream>` et
-  met à jour `#ai-output`), puis recopie le texte dans le **textarea**.
-- **`reset()`** : vide le terminal et la zone de sortie.
+  met à jour `#ai-output`), puis affiche le texte en Markdown dans la conversation.
+- **`reset()`** : vide la conversation et la saisie, réinitialise la télémétrie
+  et demande l'effacement de l'historique serveur.
 
 Pourquoi `fetch` + `renderStreamMessage` plutôt que l'élément
 `<turbo-stream-source>` ? Parce que ce dernier s'appuie sur `EventSource`, qui ne
 gère que le **GET**. Or on doit envoyer la demande en **POST** (corps JSON).
 
-## 5. Le terminal (textarea)
+## 5. Conversation et réglages
 
-Le `textarea#ai-terminal` sert à la fois d'entrée (demande) et d'affichage
-(demande + réponse). À l'envoi, Stimulus y écrit la demande, puis recopie en
-direct le contenu de `#ai-output` (la réponse cumulée poussée par Turbo).
+Le `textarea#ai-terminal` reçoit la demande. À l'envoi, Stimulus ajoute la demande
+à la conversation puis affiche la réponse cumulée poussée dans `#ai-output`.
+Les réglages (modèle, température, agents, Tools et Session) et la télémétrie
+occupent la colonne de droite. Sur mobile, ils suivent la conversation.
 
 ## 5ter. Sélecteur d'agent (rôles prédéfinis)
 
-Dans la zone d'en-tête, une rangée de boutons-poussoirs lumineux (style HAL 2000)
-permet de choisir un **agent** parmi des rôles prédéfinis :
+Le groupe **Agents** du panneau de réglages propose quatre rôles.
 
 | Agent | Comportement |
 | --- | --- |
@@ -180,7 +181,7 @@ Fonctionnement :
 - Les boutons sont **exclusifs** : un seul peut être actif à la fois. Presser le
   bouton actif le désactive (retour à « aucun agent ») ; presser un autre bouton
   active celui-ci et désactive les autres. Aucun n'est actif par défaut.
-- L'état actif est porté par `aria-pressed` (accessibilité + style lumineux).
+- L'attribut `aria-pressed` indique l'état actif et commande la couleur du bouton.
 - À l'envoi, le frontal transmet **uniquement la valeur de l'agent**
   (`{"message": …, "agent": "<id>", "session": <bool>, "temperature": …}`) : la
   demande n'est plus préfixée par la description. C'est le serveur
@@ -191,10 +192,8 @@ Fonctionnement :
 
 ## 5quater. Session (mémoire des échanges)
 
-Le bouton **« Session »** (même apparence que les boutons d'agent) est placé dans
-un cadre **« OPTION »** distinct du cadre « AGENT », dans l'en-tête. Il active la
-mémorisation des échanges. Toute la gestion est **côté serveur**, via la session
-Symfony (aucune donnée de session n'est stockée dans le navigateur).
+Le bouton **Session**, dans le groupe **Options**, active la mémorisation des
+échanges côté serveur via la session Symfony.
 
 - **État initial** : la session est vide (aucun historique).
 - **Enregistrement** : lorsque le mode session est actif, chaque tour
@@ -214,10 +213,9 @@ Symfony (aucune donnée de session n'est stockée dans le navigateur).
 
 ## 5bis. Chronomètres (afficheurs 7 segments)
 
-Dans le pupitre de gauche, quatre chronomètres à affichage digital
-8 chiffres `HH:MM:SS.CC` (heure, minute, seconde, centième) sont pilotés par le
-contrôleur Stimulus. À la charge de la page, tous affichent `00:00:00.00`
-(rendu texte de repli, puis remplacé par des afficheurs 7 segments SVG).
+Sur `/ai_hal`, le pupitre de gauche contient quatre chronomètres pilotés par
+Stimulus. Au chargement de la page, ils affichent `00:00:00.00`. Les segments SVG
+reprennent ensuite le format `HH:MM:SS.CC` (heure, minute, seconde, centième).
 
 | Chronomètre | Démarrage | Arrêt |
 | --- | --- | --- |

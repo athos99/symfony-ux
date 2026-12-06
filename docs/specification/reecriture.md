@@ -14,6 +14,7 @@ Les chemins s’entendent relativement à la racine de l’application. L’inst
 | `GET` | `/test_stimulus` | `app_test_stimulus` | `200`, titre `Test Stimulus · symfony base` |
 | `GET` | `/test_tailwind` | `app_test_tailwind` | `200`, titre `Test Tailwind · symfony base` |
 | `GET` | `/test_ai` | `app_test_ai` | `200`, titre `Test IA · symfony base` |
+| `GET` | `/ai_hal` | `app_ai_hal` | `200`, démo de la console HAL 9000 |
 | `POST` | `/test_ai/stream` | `app_test_ai_stream` | `200`, flux `text/event-stream`, ou `400` si le choix de modèle est invalide |
 | `POST` | `/test_ai/session/clear` | `app_test_ai_session_clear` | `204`, corps vide |
 
@@ -24,14 +25,14 @@ En développement, la barre Symfony masque les requêtes de génération `/test_
 ## Présentation commune
 
 - Servir du HTML UTF-8, déclarer `lang="fr-CH"` à partir de la locale `fr_CH` et utiliser `width=device-width, initial-scale=1` pour le viewport. Le titre par défaut est `symfony base`. Chaque page utilise le titre indiqué dans le tableau et le même favicon PNG, `public/favicon.png`. [Gabarit commun](../../templates/base.html.twig) · [Favicon](../../public/favicon.png)
-- Utiliser le thème clair `atelier` pour les démonstrations générales. Les couleurs de fond de référence sont `#faf6ed` et `#f1e8d8`. Le texte principal est `#39332f`, la couleur primaire `#713743` et l’accent `#a66f59`. Prévoir Fraunces pour les titres, DM Sans pour le texte et DM Mono pour le texte à chasse fixe, avec des polices de repli. La console IA a sa propre présentation. [Thème](../../assets/styles/app.css)
+- Utiliser le thème clair `atelier` pour les démonstrations générales, dont `/test_ai`. Les couleurs de fond de référence sont `#faf6ed` et `#f1e8d8`. Le texte principal est `#39332f`, la couleur primaire `#713743` et l’accent `#a66f59`. Prévoir Fraunces pour les titres, DM Sans pour le texte et DM Mono pour le texte à chasse fixe, avec des polices de repli. [Thème](../../assets/styles/app.css)
 - Charger l’entrée d’assets `app` sur chaque page pour activer les styles, Stimulus et Turbo. Les liens depuis l’accueil sont des liens HTML ordinaires pris en charge par Turbo lorsque JavaScript est disponible. [Entrée front](../../assets/app.js) · [Contrôleurs UX](../../assets/controllers.json)
 
 ## Pages de démonstration
 
 ### Accueil
 
-Afficher trois liens, dans cet ordre, vers Stimulus, Tailwind et la console IA. Leurs libellés exacts sont `Test Stimulus`, `Test Tailwind & DaisyUI` et `Test ai`. [Gabarit](../../templates/home/index.html.twig)
+Afficher les liens `Test Stimulus`, `Test Tailwind & DaisyUI`, `Test ai` et `Ai HAL` dans cet ordre. [Gabarit](../../templates/home/index.html.twig)
 
 ### Animation Stimulus
 
@@ -47,26 +48,26 @@ Le formulaire illustre les champs nom, e-mail, ville, date et message, ainsi qu�
 
 ### Interface et interactions
 
-La page affiche une console `HAL 9000` de style pupitre spatial. Elle utilise un fond gris clair, des encadrements de panneaux, un œil rouge et un écran sombre. Le panneau de gauche regroupe l’œil, quatre chronomètres, les jauges décoratives CPU, mémoire, signal et O₂, puis le curseur de température. Le panneau principal contient le transcript défilant, une zone de saisie distincte, `Envoyer` et `Effacer`. Le panneau de commandes reprend le cadre à vis et les zones encadrées du panneau de gauche. Il regroupe les boutons Agent, Tools et Session, puis les quatre indicateurs de télémétrie sur une seule colonne. À partir de 1120 px, il occupe une colonne de 232 px à droite du terminal et le panneau de gauche mesure 320 px. De 900 à 1119 px, les commandes se trouvent au-dessus du terminal, à côté du panneau de gauche. Sous 900 px, le pupitre, les commandes et le terminal s’empilent dans cet ordre. Les animations CSS concernées prennent en compte la préférence de mouvement réduit. [Gabarit](../../templates/test_ai/index.html.twig) · [Styles](../../assets/styles/test-ai.css)
+La page `/test_ai` affiche le titre `Test IA` et utilise les utilitaires Tailwind CSS et les composants DaisyUI du thème commun. À partir du point de rupture `lg` (64 rem), la colonne gauche occupe l’espace disponible et regroupe le transcript défilant, la saisie et les actions `Envoyer` et `Effacer`. La colonne droite de 18 rem regroupe le modèle, la température, les boutons Agents, Tools et Options, puis la télémétrie. Sur un écran plus étroit, les réglages suivent la conversation dans la même colonne. [Gabarit](../../templates/test_ai/index.html.twig) · [Thème](../../assets/styles/app.css)
 
 | Interaction | Comportement attendu |
 | --- | --- |
-| Ouvrir la page | Transcript et saisie vides, état `EN ATTENTE` affiché dans la barre du terminal, œil au repos, aucun agent ni outil sélectionné, Session désactivée, température `0.7`. Le bandeau décoratif `CAUTION & WARNING` est supprimé. |
-| Saisir une demande | La zone de saisie accepte plusieurs lignes. L’œil réagit à la frappe et revient au repos après 700 ms sans frappe hors génération. |
+| Ouvrir la page | Transcript et saisie vides, état `En attente`, aucun agent ni outil sélectionné, Session désactivée, température `0.7`. |
+| Saisir une demande | La zone de saisie accepte plusieurs lignes. |
 | Choisir un agent | Un seul bouton d’agent peut être actif. Un second clic sur l’agent actif le désactive. L’attribut `aria-pressed` reflète l’état de chaque bouton. |
 | Basculer un outil | Dans le groupe `Tools` du panneau de commandes, les boutons `Wikipédia` et `Page web` reprennent le style des boutons d’agent. Chaque clic bascule uniquement l’outil choisi et met à jour son attribut `aria-pressed`. Les deux peuvent être actifs ensemble. La sélection au moment de l’envoi s’applique au tour. |
 | Basculer Session | Le bouton a son propre `aria-pressed`. La valeur est lue au départ de chaque requête. |
 | Régler la température | Le curseur couvre `0` à `2` par pas de `0.1`. La valeur est affichée à un chiffre décimal et envoyée avec la demande. |
-| Envoyer une demande | Retirer les espaces de bord. Si la demande est vide ou qu’un flux est en cours, ignorer l’action. Sinon, ajouter la demande au transcript, vider la saisie, afficher `Génération…` et désactiver `Envoyer`. L’œil passe en réflexion et anime des mots tirés de la demande. |
-| Recevoir le flux | Afficher progressivement la réponse sous la demande. Les demandes sont affichées en texte brut ambre (`#ffb347`). Les réponses apparaissent en vert (`#7dffb0`) et sont rendues en Markdown GFM avec conservation des retours à la ligne simples et échappement du HTML brut. Le transcript défile jusqu’au dernier bloc. |
-| Terminer un flux | Afficher sous la réponse les outils appelés et les URL de référence cliquables du tour, ou la mention `Aucun outil utilisé`. Afficher `Terminé.`, ramener l’œil au repos et replacer le focus dans la zone de saisie. Le bouton `Envoyer` redevient disponible en sortie du flux. |
-| Échec réseau ou HTTP | Afficher `Erreur : …`, mettre l’œil en état d’erreur et réactiver `Envoyer`. Les erreurs du fournisseur IA suivent le contrat SSE ci-dessous. |
-| Effacer | Annuler la lecture du flux, vider immédiatement la saisie, le transcript et la sortie intermédiaire. Réinitialiser l’état visuel, la télémétrie et les trois chronomètres du tour. Demander aussi l’effacement de l’historique serveur, même si Session est désactivée. L’agent, les outils, la température, le réglage Session et le temps cumulé restent en place. |
-| Quitter la console | Annuler la lecture du flux et arrêter les minuteurs et animations pilotés par le contrôleur. Les données d’affichage et les réglages sont reconstruits lors d’une nouvelle ouverture. |
+| Envoyer une demande | Retirer les espaces de bord. Si la demande est vide ou qu’un flux est en cours, ignorer l’action. Sinon, ajouter la demande au transcript, vider la saisie, afficher `Génération…` et désactiver `Envoyer`. |
+| Recevoir le flux | Afficher progressivement la réponse sous la demande. Les demandes sont affichées en texte brut avec les retours à la ligne. Les réponses sont rendues en Markdown GFM avec conservation des retours à la ligne simples et échappement du HTML brut. Le transcript défile jusqu’au dernier bloc. |
+| Terminer un flux | Afficher sous la réponse les outils appelés et les URL de référence cliquables du tour, ou la mention `Aucun outil utilisé`. Afficher `Terminé.` et replacer le focus dans la zone de saisie. Le bouton `Envoyer` redevient disponible en sortie du flux. |
+| Échec réseau ou HTTP | Afficher `Erreur : …` et réactiver `Envoyer`. Les erreurs du fournisseur IA suivent le contrat SSE ci-dessous. |
+| Effacer | Annuler la lecture du flux, vider immédiatement la saisie, le transcript et la sortie intermédiaire. Afficher `En attente` et réinitialiser la télémétrie. Demander aussi l’effacement de l’historique serveur, même si Session est désactivée. L’agent, les outils, le modèle, la température et le réglage Session restent sélectionnés. |
+| Quitter la console | Annuler la lecture du flux. Les données d’affichage et les réglages sont reconstruits lors d’une nouvelle ouverture. |
 
-Le sélecteur libellé `Modèle` occupe l’ancienne zone des badges dans l’en-tête. Les flèches et la liste déroulante reprennent le dégradé gris et la police des boutons Agent et Tools, avec du texte noir. La position du modèle est affichée au-dessus de son nom. Les deux touches font défiler les modèles en boucle. L’afficheur ouvre aussi une liste déroulante native. Sur petit écran, le sélecteur occupe sa propre ligne dans l’en-tête. `Automatique` est sélectionné à l’ouverture et le choix en cours s’applique au prochain envoi. `Effacer` conserve la sélection. Un modèle sans prise en charge des outils est signalé sous le sélecteur. [Gabarit de la console](../../templates/test_ai/index.html.twig) · [Contrôleur de la console](../../assets/controllers/test-ai_controller.js)
+Le sélecteur libellé `Modèle` est une liste déroulante native dans le panneau des réglages. `Automatique` est sélectionné à l’ouverture et le choix en cours s’applique au prochain envoi. Un modèle sans prise en charge des outils est signalé sous le sélecteur. [Gabarit de la console](../../templates/test_ai/index.html.twig) · [Contrôleur de la console](../../assets/controllers/test-ai_controller.js)
 
-Le transcript est une région `role="log"` nommée `Conversation`. La saisie est nommée `Votre demande`. L’envoi se déclenche par le bouton `Envoyer`. Les raccourcis et les jauges décoratives du pupitre ne sont associés à aucune commande. [Contrôleur de la console](../../assets/controllers/test-ai_controller.js) · [Gabarit de la console](../../templates/test_ai/index.html.twig)
+Le transcript est une région `role="log"` nommée `Conversation` et peut recevoir le focus pour le défilement au clavier. La saisie est nommée `Votre demande`. Le bouton `Envoyer` déclenche l’envoi. [Contrôleur de la console](../../assets/controllers/test-ai_controller.js) · [Gabarit de la console](../../templates/test_ai/index.html.twig)
 
 ### Agents et appel au modèle
 
@@ -142,7 +143,7 @@ Avec Session activée, le serveur ajoute à chaque requête les paires existante
 
 ### Chronomètres et télémétrie
 
-Les quatre chronomètres utilisent une horloge monotone côté navigateur et un affichage à sept segments `HH:MM:SS.CC`. Ils démarrent à `00:00:00.00`. Le chronomètre **Session** mesure un cumul sur la page courante, indépendant du bouton **Session** qui contrôle la mémoire serveur.
+La console `/ai_hal` affiche quatre chronomètres à sept segments `HH:MM:SS.CC`, calculés avec une horloge monotone côté navigateur. Ils démarrent à `00:00:00.00`. Le chronomètre **Session** mesure un cumul sur la page courante, indépendant du bouton **Session** qui contrôle la mémoire serveur. [Gabarit de la démo HAL](../../templates/ai_hal/index.html.twig)
 
 | Chronomètre | Calcul |
 | --- | --- |
@@ -169,19 +170,19 @@ Dans le conteneur `php85`, depuis `/var/www/symfony-ux`, installer les dépendan
 
 | Parcours | Résultat vérifiable |
 | --- | --- |
-| Pages publiques | Les quatre pages répondent `200`. L’accueil expose les trois liens. Le titre, le favicon, la langue du document et les assets respectent le gabarit commun. |
+| Pages publiques | Les cinq pages répondent `200`. L’accueil expose les quatre liens. Le titre, le favicon, la langue du document et les assets respectent le gabarit commun. |
 | Stimulus et Turbo | Depuis l’accueil, le lien Stimulus fonctionne avec la navigation Turbo. Le texte se révèle progressivement et un changement du curseur relance l’animation. |
 | Galerie | Les composants s’affichent sur mobile et bureau. La réinitialisation native restaure les valeurs initiales du formulaire et l’accordéon ouvre au plus une section. |
 | IA avec double déterministe | Une demande produit cinq `message` dont le texte cumulé final est `Bonjour, monde !`, puis `usage` avec `openrouter/auto`, `12`, `34`, `46`, suivi de `references` et `done`. Le transcript final présente la demande et une seule réponse. Les indicateurs du panneau de commandes affichent le modèle, les tokens émis et reçus, ainsi que le débit. |
-| Sélecteur de modèle | Vérifier que le sélecteur libellé `Modèle` apparaît dans l’en-tête à la place des badges et reste utilisable à 375 px. Les commandes reprennent le dégradé et la police d’un bouton Tools au repos, avec du texte noir. Le mode automatique apparaît en premier et les modèles de conversation sont triés par nom. Utiliser les touches et la liste pour changer de modèle, puis vérifier que le flux et la télémétrie du double reflètent le modèle envoyé. Vérifier la liste de repli si le catalogue échoue et l’erreur retournée pour un identifiant inconnu ou un modèle incompatible avec les outils sélectionnés. |
+| Sélecteur de modèle | Vérifier que la liste libellée `Modèle` figure dans les réglages et reste utilisable à 375 px. Le mode automatique apparaît en premier et les modèles de conversation sont triés par nom au sein de chaque fournisseur. Changer de modèle et vérifier que le flux et la télémétrie reflètent le choix envoyé. Vérifier la liste de repli si le catalogue échoue et l’erreur retournée pour un identifiant inconnu ou un modèle incompatible avec les outils sélectionnés. |
 | Actualisation OpenRouter | Alimenter le cache avec un premier modèle, modifier la réponse du double OpenRouter, puis charger la console. Le sélecteur reflète la nouvelle réponse même si le cache est encore valide. |
 | Modèles KiloCode | Avec un double KiloCode renvoyant un modèle gratuit, vérifier que le sélecteur affiche une option préfixée `kilocode/` et libellée `Kilo · …`. Envoyer ce modèle et vérifier que l’agent KiloCode reçoit l’identifiant sans préfixe. Vérifier qu’un modèle KiloCode inconnu renvoie un `400` et qu’un modèle payant ou non textuel n’apparaît pas. |
 | Modèles OpenCode | Avec un double OpenCode renvoyant un modèle gratuit, vérifier que le sélecteur affiche une option préfixée `opencode/` et libellée `OpenCode · …`. Envoyer ce modèle et vérifier que l’agent OpenCode reçoit l’identifiant sans préfixe. Vérifier qu’un modèle OpenCode inconnu renvoie un `400` et qu’un modèle payant ou non textuel n’apparaît pas. |
 | Outils de la console IA | Activer les deux boutons et vérifier que les deux identifiants sont transmis. Avec le double qui appelle les deux outils, vérifier que leurs libellés et leurs URL cliquables figurent sous la première réponse. Pour un second tour avec Page web activé et aucun appel, vérifier la mention `Aucun outil utilisé` et l’absence de liens sous cette seconde réponse. |
 | Agents et température | Le rôle sélectionné modifie le seul message système du contexte. Un agent inconnu utilise le prompt général. Les valeurs proches et hors bornes arrivent au fournisseur dans l’intervalle `[0, 2]`. |
 | Mémoire | Avec le même cookie, envoyer deux tours en mode Session et vérifier que le second inclut le premier. Désactiver puis réactiver Session. Vérifier que le mode désactivé omet l’historique et que le mode réactivé le réutilise. Appeler l’effacement, vérifier le `204`, puis vérifier que le tour suivant repart d’un contexte vide. |
-| Panneau de commandes IA | Vérifier que les boutons Agent, Tools et Session sont dans le panneau à droite du terminal sur grand écran. À 375 px, vérifier que les commandes s’affichent au-dessus du terminal et restent accessibles sans défilement horizontal. |
-| Interface IA | Les boutons et le curseur sont utilisables au clavier. Le transcript, le focus, les états, les quatre compteurs et la télémétrie suivent le flux. Les trois panneaux sont raccourcis de 10 px supplémentaires. En disposition à trois colonnes, ils ont la même hauteur. À 375 × 800 px, le transcript mesure 296 px de haut et le terminal et ses actions restent utilisables sans défilement horizontal de la page. |
+| Mise en page de `/test_ai` | Vérifier la grande colonne Conversation à gauche et la colonne Réglages à droite sur grand écran. À 375 px, vérifier l’ordre Conversation puis Réglages et l’absence de défilement horizontal. Vérifier que la page utilise le thème commun et que le contenu généré est également dépourvu de classes du pupitre. |
+| Interface IA | Utiliser les boutons et le curseur au clavier. Vérifier que le transcript, les états et la télémétrie suivent le flux, puis que le focus revient dans la zone de saisie. Vérifier qu’`Effacer` vide le transcript et réinitialise la télémétrie tout en conservant les réglages. |
 | Erreurs et annulation | Simuler une exception fournisseur, une réponse HTTP en erreur et une interruption du flux. Vérifier le rendu correspondant et l’état du bouton `Envoyer`. Effacer pendant un flux et vérifier la remise à zéro de l’affichage. |
 
 Les tests de référence utilisent PHPUnit pour les routes et le contrat IA, Behat pour le site et son style, et Playwright avec axe-core pour les parcours navigateur. Le smoke test versionné applique axe sur l’accueil et parcourt Stimulus, Tailwind et la console IA avec le double de test. [Tests fonctionnels](../../tests/Controller/) · [Agent simulé](../../tests/Mock/StreamingAgent.php) · [Scénarios Behat](../../features/) · [Smoke test](../../tests/browser/smoke.js)
@@ -196,8 +197,8 @@ Le harnais s’exécute dans `php85`. Le mode `bin/verify --fast` lance aussi Bi
 | Clé OpenRouter | `config/packages/ai.yaml` lit `OPENROUTER_KEY`. Le fichier `.env` versionné déclare `OPENROUTER_API_KEY`. Pour les appels réels, fournir `OPENROUTER_KEY` dans l’environnement serveur ou dans `.env.local`. |
 | Clé KiloCode | La plateforme `generic.kilocode` et le catalogue KiloCode lisent `KILOCODE_KEY` (avec repli vide via `env(default::…)`). Fournir `KILOCODE_KEY` dans l’environnement serveur ou dans `.env.local` pour que les modèles KiloCode apparaissent et soient appelés. |
 | Clé OpenCode | La plateforme `generic.opencode` et le catalogue OpenCode lisent `OPENCODE_KEY` (avec repli vide via `env(default::…)`). Fournir `OPENCODE_KEY` dans l’environnement serveur ou dans `.env.local` pour que les modèles OpenCode apparaissent et soient appelés. |
-| Terminal et rôle Poète | La documentation de la démo décrit encore une saisie et une sortie dans le même `textarea`, ainsi que des rimes et alexandrins pour Poète. Le code affiche un transcript séparé et demande seulement des vers. |
-| Fin anormale du flux | La réception de `done` ou une annulation explicite figent les chronomètres. Les chemins d’erreur réseau et de fermeture sans `done` peuvent laisser les compteurs défiler. Pour la réécriture, décider si ces chemins doivent figer les temps et signaler explicitement l’interruption. |
+| Rôle Poète | La documentation de la démo décrit des rimes et alexandrins. Le catalogue demande de s’exprimer uniquement en vers. |
+| Fin anormale du flux | Sur `/ai_hal`, la réception de `done` ou une annulation explicite figent les chronomètres. Les chemins d’erreur réseau et de fermeture sans `done` peuvent laisser les compteurs défiler. Pour la réécriture, décider si ces chemins doivent figer les temps et signaler explicitement l’interruption. |
 | Effacement et requêtes simultanées | L’interface lance l’effacement en arrière-plan et autorise un nouvel envoi aussitôt. Le résultat d’un effacement concurrent avec une génération ou avec un autre onglet reste à définir et à vérifier si ce cas doit offrir une garantie. |
 | Validation aux frontières | Fixer, si nécessaire, le comportement attendu pour les demandes vides envoyées directement à l’API, les limites d’historique et le rendu des liens et images provenant du Markdown du modèle. Le code de référence échappe le HTML brut et ne définit pas de politique applicative dédiée pour les URL Markdown. |
 | Accessibilité des annonces IA | La barre du terminal présente `#ai-status` avec `role="status"` pour annoncer les changements d’état. La télémétrie du modèle est accessible dans le panneau de commandes. Pour la réécriture, étendre la vérification axe à cette page. |

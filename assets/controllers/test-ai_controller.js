@@ -129,9 +129,13 @@ export default class extends Controller {
         // Mode session : mémorisation serveur des requêtes/réponses (bouton
         // « Session » de l'en-tête). Désactivé par défaut.
         this.sessionActive = false;
-        this.startClock();
-        this.setEyeState('idle');
-        this.terminalTarget.addEventListener('input', this.boundInput);
+        if (this.hasChronoTotalTarget) {
+            this.startClock();
+        }
+        if (this.hasEyeTarget) {
+            this.setEyeState('idle');
+            this.terminalTarget.addEventListener('input', this.boundInput);
+        }
         if (this.hasScreenTarget) {
             this.screenTarget.addEventListener('scroll', this.boundScroll);
         }
@@ -230,8 +234,7 @@ export default class extends Controller {
     }
 
     /**
-     * Met à jour l'affichage 7 segments de la température quand on déplace la
-     * commande.
+     * Met à jour la température affichée quand on déplace la commande.
      */
     updateTemperature() {
         if (this.hasTemperatureTarget) {
@@ -239,14 +242,15 @@ export default class extends Controller {
         }
     }
 
-    /**
-     * Dessine la température en afficheur 7 segments (style LED des années 70).
-     */
     renderTemperatureDisplay(value) {
         if (!this.hasTemperatureValueTarget) {
             return;
         }
         const text = Number.parseFloat(value).toFixed(1);
+        if (!this.hasEyeTarget) {
+            this.temperatureValueTarget.textContent = text;
+            return;
+        }
         this.renderSegments(this.temperatureValueTarget, text);
         this.temperatureValueTarget.setAttribute(
             'aria-label',
@@ -392,9 +396,10 @@ export default class extends Controller {
      * Pilote l'état visuel de l'œil de HAL (idle / typing / thinking / error).
      */
     setEyeState(state) {
-        if (this.hasEyeTarget) {
-            this.eyeTarget.dataset.state = state;
+        if (!this.hasEyeTarget) {
+            return;
         }
+        this.eyeTarget.dataset.state = state;
         // Pendant la « réflexion », les mots de la demande flottent dans l'œil.
         if (state === 'thinking') {
             this.startWords();
@@ -489,13 +494,18 @@ export default class extends Controller {
     updateModelDisplay() {
         const select = this.modelSelectTarget;
         const option = select.selectedOptions[0];
-        const count = select.options.length;
-        const digits = Math.max(2, String(count).length);
-        const position = String(select.selectedIndex + 1).padStart(digits, '0');
 
         select.title = option.text;
-        this.modelPositionTarget.textContent = `${position} / ${String(count).padStart(digits, '0')}`;
         this.modelToolsNoticeTarget.hidden = option.dataset.tools === 'true';
+        if (this.hasModelPositionTarget) {
+            const count = select.options.length;
+            const digits = Math.max(2, String(count).length);
+            const position = String(select.selectedIndex + 1).padStart(
+                digits,
+                '0',
+            );
+            this.modelPositionTarget.textContent = `${position} / ${String(count).padStart(digits, '0')}`;
+        }
     }
 
     /**
@@ -515,7 +525,7 @@ export default class extends Controller {
         // Nouvelle réponse : la télémétrie du tour précédent est remise à zéro.
         this.usage = null;
         this.renderUsage();
-        // Nouveau bloc pour la réponse de l'IA (rendu en Markdown, coloré ambre).
+        // Nouveau bloc pour la réponse de l'IA, rendue en Markdown.
         const answer = { role: 'ai', text: '', references: null };
         this.blocks.push(answer);
         this.renderScreen();
@@ -598,7 +608,10 @@ export default class extends Controller {
         } finally {
             this.isStreaming = false;
             this.submitTarget.disabled = false;
-            if (this.eyeTarget?.dataset.state === 'thinking') {
+            if (
+                this.hasEyeTarget &&
+                this.eyeTarget.dataset.state === 'thinking'
+            ) {
                 this.setEyeState('idle');
             }
         }
@@ -748,7 +761,7 @@ export default class extends Controller {
 
     /**
      * Reconstruit le transcript à l'écran : chaque demande est affichée en
-     * texte brut (vert), chaque réponse est rendue en Markdown (ambre).
+     * texte brut et chaque réponse est rendue en Markdown.
      */
     renderScreen() {
         if (!this.hasScreenTarget) {
@@ -756,7 +769,16 @@ export default class extends Controller {
         }
         const messages = this.blocks.map((block) => {
             const message = document.createElement('div');
-            message.className = `hal-msg hal-msg--${block.role}`;
+            message.dataset.messageRole = block.role;
+            if (this.hasEyeTarget) {
+                message.className = `hal-msg hal-msg--${block.role}`;
+            } else if (block.role === 'user') {
+                message.className =
+                    'rounded-box bg-base-200 p-3 whitespace-pre-wrap wrap-anywhere';
+            } else {
+                message.className =
+                    'space-y-2 wrap-anywhere [&_a]:underline [&_ol]:list-decimal [&_ul]:list-disc [&_ol]:ps-5 [&_ul]:ps-5 [&_pre]:overflow-x-auto';
+            }
             if (block.role === 'user') {
                 message.textContent = block.text;
                 return message;
@@ -774,7 +796,9 @@ export default class extends Controller {
 
     renderReferences({ tools, urls }) {
         const references = document.createElement('div');
-        references.className = 'hal-msg__references';
+        references.className = this.hasEyeTarget
+            ? 'hal-msg__references'
+            : 'space-y-1 border-t border-base-300 pt-2 text-sm';
 
         const usage = document.createElement('p');
         usage.textContent = tools.length
@@ -842,7 +866,7 @@ export default class extends Controller {
         if (output) {
             output.textContent = '';
         }
-        this.setStatus('EN ATTENTE');
+        this.setStatus(this.hasEyeTarget ? 'EN ATTENTE' : 'En attente');
         this.setEyeState('idle');
         this.renderScreen();
     }
@@ -938,6 +962,9 @@ export default class extends Controller {
             return;
         }
         target.textContent = text;
+        if (!this.hasEyeTarget) {
+            return;
+        }
         target.classList.remove('is-updating');
         // Force le redémarrage de l'animation CSS.
         void target.offsetWidth;
