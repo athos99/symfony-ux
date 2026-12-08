@@ -8,11 +8,16 @@ use App\Agent;
 use App\Ai\KiloCodeModelCatalog;
 use App\Ai\OpenCodeModelCatalog;
 use App\Ai\OpenRouterModelCatalog;
+use App\Kernel;
 use App\Tests\Mock\StreamingAgent;
 use Symfony\AI\Platform\Message\Content\Text;
 use Symfony\AI\Platform\Message\MessageBag;
+use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DomCrawler\Crawler;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -63,6 +68,45 @@ final class TestAiControllerTest extends WebTestCase
         self::assertMatchesRegularExpression($pattern, '/symfony-ux/public/test_ai/stream');
         self::assertMatchesRegularExpression($pattern, '/_wdt/000965');
         self::assertDoesNotMatchRegularExpression($pattern, '/test_ai/session/clear');
+    }
+
+    #[\PHPUnit\Framework\Attributes\WithEnvironmentVariable('OPENROUTER_KEY', 'cle-de-test')]
+    public function testDevelopmentProfileContainsTheStreamedModelResponse(): void
+    {
+        $kernel = new class('dev', true) extends Kernel implements CompilerPassInterface {
+            public function getCacheDir(): string
+            {
+                return $this->getProjectDir().'/var/cache/test-ai-profiler';
+            }
+
+            public function process(ContainerBuilder $container): void
+            {
+                $response = new Definition(MockResponse::class, [
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Réponse du modèle de test\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+                    ['response_headers' => ['content-type: text/event-stream']],
+                ]);
+                $container->getDefinition('ai.platform.openrouter')
+                    ->setArgument(1, new Definition(MockHttpClient::class, [$response]));
+            }
+        };
+        $client = new KernelBrowser($kernel);
+        $client->jsonRequest('POST', '/test_ai/stream', ['message' => 'Bonjour'], ['HTTP_ACCEPT' => 'text/event-stream']);
+
+        $stream = $client->getResponse();
+        self::assertSame(Response::HTTP_OK, $stream->getStatusCode());
+        self::assertStringContainsString('Réponse du modèle de test', $client->getInternalResponse()->getContent());
+        $token = $stream->headers->get('X-Debug-Token');
+        $profilerUrl = $stream->headers->get('X-Debug-Token-Link');
+        self::assertNotNull($token);
+        self::assertNotNull($profilerUrl);
+
+        $toolbar = $client->request('GET', '/_wdt/'.$token);
+        self::assertSame(Response::HTTP_OK, $client->getResponse()->getStatusCode());
+        self::assertCount(1, $toolbar->filter('a[href="'.$profilerUrl.'?panel=ai"]'));
+
+        $profile = $client->request('GET', $profilerUrl.'?panel=ai');
+        self::assertSame(Response::HTTP_OK, $client->getResponse()->getStatusCode());
+        self::assertStringContainsString('Réponse du modèle de test', $profile->text());
     }
 
     public function testPageRendersTerminalAndStimulusController(): void

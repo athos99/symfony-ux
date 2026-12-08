@@ -283,6 +283,39 @@ try {
     assert.equal(await wikipedia.getAttribute('aria-pressed'), 'false');
     assert.equal(await webPage.getAttribute('aria-pressed'), 'true');
     await model.selectOption('openrouter/auto');
+
+    // Le serveur de test n'affiche pas la barre de débogage.
+    await page.evaluate(() => {
+        const toolbar = document.createElement('div');
+        toolbar.className = 'sf-toolbar';
+        toolbar.innerHTML = '<div id="sfwdtpage-token"></div>';
+        document.body.append(toolbar);
+        window.Sfjs = {
+            loadToolbar(currentToken, token) {
+                const container = document.getElementById(
+                    `sfwdt${currentToken}`,
+                );
+                container.dataset.status =
+                    document.getElementById('ai-status').textContent;
+                container.id = `sfwdt${token}`;
+            },
+        };
+    });
+    await page.route(
+        '**/test_ai/stream',
+        async (route) => {
+            const response = await route.fetch();
+            await route.fulfill({
+                response,
+                headers: {
+                    ...response.headers(),
+                    'x-debug-token': 'stream-token',
+                },
+            });
+        },
+        { times: 1 },
+    );
+
     await prompt.fill('Une autre demande');
     const [secondTurn] = await Promise.all([
         page.waitForRequest((request) =>
@@ -304,6 +337,9 @@ try {
     assert.equal(await secondAnswer.getByRole('link').count(), 0);
     assert.equal(await firstAnswer.getByRole('link').count(), 2);
     await status.getByText('Terminé.', { exact: true }).waitFor();
+    const toolbarProfile = page.locator('.sf-toolbar > #sfwdtstream-token');
+    await toolbarProfile.waitFor({ state: 'attached', timeout: 5000 });
+    assert.equal(await toolbarProfile.getAttribute('data-status'), 'Terminé.');
     assert.equal(
         await page.locator('[class^="hal-"], [class*=" hal-"]').count(),
         0,

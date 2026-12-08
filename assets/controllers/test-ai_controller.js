@@ -566,6 +566,7 @@ export default class extends Controller {
             .map((button) => button.dataset.toolId);
 
         this.abortController = new AbortController();
+        const { signal } = this.abortController;
 
         try {
             const response = await fetch(this.streamUrlValue, {
@@ -582,7 +583,7 @@ export default class extends Controller {
                     temperature,
                     tools,
                 }),
-                signal: this.abortController.signal,
+                signal,
             });
 
             if (!response.ok || !response.body) {
@@ -600,6 +601,9 @@ export default class extends Controller {
             }
 
             await this.consume(response.body, answer);
+            if (!signal.aborted && this.finishedAt !== null) {
+                this.refreshProfiler(response.headers.get('X-Debug-Token'));
+            }
         } catch (error) {
             if (error.name !== 'AbortError') {
                 this.setStatus(`Erreur : ${error.message}`);
@@ -614,6 +618,18 @@ export default class extends Controller {
             ) {
                 this.setEyeState('idle');
             }
+        }
+    }
+
+    refreshProfiler(token) {
+        if (!token) {
+            return;
+        }
+
+        // Sfjs réessaie si Symfony n'a pas encore enregistré le profil.
+        const toolbar = document.querySelector('.sf-toolbar > [id^="sfwdt"]');
+        if (toolbar) {
+            window.Sfjs?.loadToolbar(toolbar.id.slice('sfwdt'.length), token);
         }
     }
 
@@ -693,6 +709,10 @@ export default class extends Controller {
         if (event === 'references') {
             answer.references = JSON.parse(data);
             this.renderScreen();
+            return;
+        }
+
+        if (event !== 'message' && event !== 'done') {
             return;
         }
 
