@@ -45,3 +45,5 @@ services:
             - { name: ai.agent.input_processor, agent: ai.agent.default }
             - { name: ai.agent.input_processor, agent: ai.agent.kilocode }
             - { name: ai.agent.input_processor, agent: ai.agent.opencode }
+            - { name: ai.agent.input_processor, agent: ai.agent.qwen36 }
+            - { name: ai.agent.input_processor, agent: ai.agent.qwen38 }

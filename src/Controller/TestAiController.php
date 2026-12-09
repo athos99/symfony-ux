@@ -323,7 +323,7 @@ final class TestAiController extends AbstractController
         return $this->render($template, [
             'agents' => Agent::all(),
             'tools' => self::TOOLS,
-            'models' => $openRouter->choices(refresh: true) + $kiloCode->choices(refresh: true) + $openCode->choices(refresh: true) + $qwen->choices(refresh: true),
+            'models' => $qwen->choices(refresh: true) + $openRouter->choices(refresh: true) + $kiloCode->choices(refresh: true) + $openCode->choices(refresh: true),
         ]);
     }
 

@@ -81,6 +81,8 @@ L’interface envoie un identifiant d’agent. Le serveur retire les espaces de 
 
 | Identifiant | Libellé | Rôle demandé au modèle |
 | --- | --- | --- |
+| `qwen36` | Qwen36 | Modèle de la plateforme Qwen36. |
+| `qwen38` | Qwen38 | Modèle de la plateforme Qwen38. |
 | `standard` | Standard | Répondre simplement en français, avec des mots courants et sans inventer. |
 | `expert` | Expert | Jouer un expert arrogant, jargonnant et vantard qui se plaint et invente volontiers. |
 | `erudit` | Érudit | Jouer un érudit galant, très poli et flatteur, avec un vocabulaire recherché et une écriture inclusive de politesse. Il est prêt à mentir pour plaire. |

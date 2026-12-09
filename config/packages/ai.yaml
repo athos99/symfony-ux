@@ -23,6 +23,30 @@ ai:
                 completions_path: '/chat/completions'
 
     agent:
+        # Premier agent, lié à la plateforme Qwen36. Le modèle sélectionné
+        # (préfixé `qwen36/` dans la console) est transmis à l'appel via le
+        # ModelOverrideInputProcessor.
+        qwen36:
+            platform: 'ai.platform.generic.qwen36'
+            model:
+                name: 'qwen36/auto'
+            tools:
+                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
+                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
+            max_tool_calls: 6
+            include_sources: true
+        # Deuxième agent, lié à la plateforme Qwen38. Le modèle sélectionné
+        # (préfixé `qwen38/` dans la console) est transmis à l'appel via le
+        # ModelOverrideInputProcessor.
+        qwen38:
+            platform: 'ai.platform.generic.qwen38'
+            model:
+                name: 'qwen38/auto'
+            tools:
+                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
+                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
+            max_tool_calls: 6
+            include_sources: true
         # Agent configuration: use the OpenRouter model selected for this project.
         default:
             platform: 'ai.platform.openrouter'
@@ -54,30 +78,6 @@ ai:
             platform: 'ai.platform.generic.opencode'
             model:
                 name: 'big-pickle'
-            tools:
-                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
-                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
-            max_tool_calls: 6
-            include_sources: true
-        # Quatrième agent, lié à la plateforme Qwen36. Le modèle sélectionné
-        # (préfixé `qwen36/` dans la console) est transmis à l'appel via le
-        # ModelOverrideInputProcessor.
-        qwen36:
-            platform: 'ai.platform.generic.qwen36'
-            model:
-                name: 'qwen36/auto'
-            tools:
-                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
-                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
-            max_tool_calls: 6
-            include_sources: true
-        # Cinquième agent, lié à la plateforme Qwen38. Le modèle sélectionné
-        # (préfixé `qwen38/` dans la console) est transmis à l'appel via le
-        # ModelOverrideInputProcessor.
-        qwen38:
-            platform: 'ai.platform.generic.qwen38'
-            model:
-                name: 'qwen38/auto'
             tools:
                 - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
                 - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
