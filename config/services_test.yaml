@@ -22,6 +22,18 @@ services:
         arguments:
             $agentName: 'opencode'
 
+    ai.agent.qwen36:
+        class: App\Tests\Mock\StreamingAgent
+        public: true
+        arguments:
+            $agentName: 'qwen36'
+
+    ai.agent.qwen38:
+        class: App\Tests\Mock\StreamingAgent
+        public: true
+        arguments:
+            $agentName: 'qwen38'
+
     App\Ai\OpenRouterModelCatalog:
         autowire: true
         arguments:
@@ -85,6 +97,29 @@ services:
             $responseFactory: '@test.opencode.catalog_response'
 
     test.opencode.catalog_response:
+        class: Symfony\Component\HttpClient\Response\MockResponse
+        arguments:
+            $body: '{"data":[]}'
+
+    App\Ai\QwenModelCatalog:
+        autowire: true
+        arguments:
+            $qwen36ApiKey: 'cle-de-test'
+            $qwen38ApiKey: 'cle-de-test'
+            $qwen36BaseUrl: 'https://qwen36.example.test/v1'
+            $qwen38BaseUrl: 'https://qwen38.example.test/v1'
+            $cache: '@test.qwen.catalog_cache'
+            $httpClient: '@test.qwen.catalog_client'
+
+    test.qwen.catalog_cache:
+        class: Symfony\Component\Cache\Adapter\ArrayAdapter
+
+    test.qwen.catalog_client:
+        class: Symfony\Component\HttpClient\MockHttpClient
+        arguments:
+            $responseFactory: '@test.qwen.catalog_response'
+
+    test.qwen.catalog_response:
         class: Symfony\Component\HttpClient\Response\MockResponse
         arguments:
             $body: '{"data":[]}'

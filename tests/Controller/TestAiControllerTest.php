@@ -8,6 +8,7 @@ use App\Agent;
 use App\Ai\KiloCodeModelCatalog;
 use App\Ai\OpenCodeModelCatalog;
 use App\Ai\OpenRouterModelCatalog;
+use App\Ai\QwenModelCatalog;
 use App\Kernel;
 use App\Tests\Mock\StreamingAgent;
 use Symfony\AI\Platform\Message\Content\Text;
@@ -363,6 +364,112 @@ final class TestAiControllerTest extends WebTestCase
             new MockHttpClient(new MockResponse(json_encode(['data' => $records], \JSON_THROW_ON_ERROR))),
             new ArrayAdapter(),
             'cle-de-test',
+        );
+    }
+
+    public function testPageListsQwenModelsWithPrefix(): void
+    {
+        $client = self::createClient();
+        self::getContainer()->set(QwenModelCatalog::class, $this->qwenCatalog(
+            [['id' => 'qwen36-35b', 'name' => 'Qwen36 35B']],
+            [['id' => 'qwen3-8b', 'name' => 'Qwen3 8B']],
+        ));
+
+        $client->request('GET', '/test_ai');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#ai-model-select option[value="qwen36/qwen36-35b"]');
+        self::assertSelectorExists('#ai-model-select option[value="qwen38/qwen3-8b"]');
+        self::assertSelectorTextContains('#ai-model-select option[value="qwen36/qwen36-35b"]', 'Qwen36');
+        self::assertSelectorTextContains('#ai-model-select option[value="qwen38/qwen3-8b"]', 'Qwen38');
+    }
+
+    public function testStreamEndpointRoutesQwen36ModelToQwen36Agent(): void
+    {
+        StreamingAgent::$lastAgentName = null;
+
+        $kernel = self::bootKernel();
+        self::getContainer()->set(QwenModelCatalog::class, $this->qwenCatalog(
+            [['id' => 'qwen36-35b', 'name' => 'Qwen36 35B']],
+            [],
+        ));
+
+        $request = Request::create(
+            '/test_ai/stream',
+            'POST',
+            server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['message' => 'Bonjour', 'model' => 'qwen36/qwen36-35b'], \JSON_THROW_ON_ERROR),
+        );
+
+        $response = $kernel->handle($request);
+        ob_start();
+        $response->sendContent();
+        $body = (string) ob_get_clean();
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('qwen36', StreamingAgent::lastAgentName());
+        self::assertSame('qwen36-35b', StreamingAgent::lastOptions()['model']);
+        self::assertStringContainsString('"model":'.json_encode('qwen36-35b', \JSON_THROW_ON_ERROR), $body);
+    }
+
+    public function testStreamEndpointRoutesQwen38ModelToQwen38Agent(): void
+    {
+        StreamingAgent::$lastAgentName = null;
+
+        $kernel = self::bootKernel();
+        self::getContainer()->set(QwenModelCatalog::class, $this->qwenCatalog(
+            [],
+            [['id' => 'qwen3-8b', 'name' => 'Qwen3 8B']],
+        ));
+
+        $request = Request::create(
+            '/test_ai/stream',
+            'POST',
+            server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['message' => 'Bonjour', 'model' => 'qwen38/qwen3-8b'], \JSON_THROW_ON_ERROR),
+        );
+
+        $response = $kernel->handle($request);
+        ob_start();
+        $response->sendContent();
+        $body = (string) ob_get_clean();
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('qwen38', StreamingAgent::lastAgentName());
+        self::assertSame('qwen3-8b', StreamingAgent::lastOptions()['model']);
+        self::assertStringContainsString('"model":'.json_encode('qwen3-8b', \JSON_THROW_ON_ERROR), $body);
+    }
+
+    public function testStreamEndpointRejectsUnknownQwenModel(): void
+    {
+        $client = self::createClient();
+        self::getContainer()->set(QwenModelCatalog::class, $this->qwenCatalog([], []));
+
+        $client->jsonRequest('POST', '/test_ai/stream', ['message' => 'Bonjour', 'model' => 'qwen36/inconnu']);
+
+        self::assertResponseStatusCodeSame(Response::HTTP_BAD_REQUEST);
+        $payload = json_decode((string) $client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($payload);
+        self::assertIsString($payload['error']);
+        self::assertStringContainsString('Ce modèle est indisponible.', $payload['error']);
+    }
+
+    /**
+     * @param list<array{id: string, name?: string}> $qwen36Records
+     * @param list<array{id: string, name?: string}> $qwen38Records
+     */
+    private function qwenCatalog(array $qwen36Records, array $qwen38Records): QwenModelCatalog
+    {
+        $response36 = new MockResponse(json_encode(['data' => $qwen36Records], \JSON_THROW_ON_ERROR));
+        $response38 = new MockResponse(json_encode(['data' => $qwen38Records], \JSON_THROW_ON_ERROR));
+
+        return new QwenModelCatalog(
+            new MockHttpClient([$response36, $response38]),
+            new ArrayAdapter(),
+            'cle-de-test-qwen36',
+            'cle-de-test-qwen38',
+            'https://qwen36.example.test/v1',
+            'https://qwen38.example.test/v1',
         );
     }
 

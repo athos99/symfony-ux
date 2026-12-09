@@ -8,6 +8,7 @@ use App\Agent;
 use App\Ai\KiloCodeModelCatalog;
 use App\Ai\OpenCodeModelCatalog;
 use App\Ai\OpenRouterModelCatalog;
+use App\Ai\QwenModelCatalog;
 use Symfony\AI\Agent\AgentInterface;
 use Symfony\AI\Agent\Execution\Update\Progress;
 use Symfony\AI\Agent\Toolbox\Source\SourceCollection;
@@ -65,15 +66,15 @@ final class TestAiController extends AbstractController
      * les identifiants et les noms.
      */
     #[Route('/test_ai', name: 'app_test_ai')]
-    public function index(OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode): Response
+    public function index(OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode, QwenModelCatalog $qwen): Response
     {
-        return $this->renderTerminal('test_ai/index.html.twig', $openRouter, $kiloCode, $openCode);
+        return $this->renderTerminal('test_ai/index.html.twig', $openRouter, $kiloCode, $openCode, $qwen);
     }
 
     #[Route('/ai_hal', name: 'app_ai_hal', methods: ['GET'])]
-    public function ai_hal(OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode): Response
+    public function ai_hal(OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode, QwenModelCatalog $qwen): Response
     {
-        return $this->renderTerminal('ai_hal/index.html.twig', $openRouter, $kiloCode, $openCode);
+        return $this->renderTerminal('ai_hal/index.html.twig', $openRouter, $kiloCode, $openCode, $qwen);
     }
 
     /**
@@ -95,9 +96,12 @@ final class TestAiController extends AbstractController
         #[Autowire(service: 'ai.agent.default')] AgentInterface $default,
         #[Autowire(service: 'ai.agent.kilocode')] AgentInterface $kilocode,
         #[Autowire(service: 'ai.agent.opencode')] AgentInterface $opencode,
+        #[Autowire(service: 'ai.agent.qwen36')] AgentInterface $qwen36,
+        #[Autowire(service: 'ai.agent.qwen38')] AgentInterface $qwen38,
         OpenRouterModelCatalog $openRouter,
         KiloCodeModelCatalog $kiloCode,
         OpenCodeModelCatalog $openCode,
+        QwenModelCatalog $qwen,
     ): Response {
         // On lit la demande envoyée par le client (JSON: {"message": "..."}),
         // avec repli sur un champ de formulaire classique.
@@ -117,7 +121,7 @@ final class TestAiController extends AbstractController
         $aiAgent = $default;
         $modelOption = $model;
         if (\is_string($model)) {
-            foreach ([KiloCodeModelCatalog::PREFIX => $kilocode, OpenCodeModelCatalog::PREFIX => $opencode] as $prefix => $gatewayAgent) {
+            foreach ([KiloCodeModelCatalog::PREFIX => $kilocode, OpenCodeModelCatalog::PREFIX => $opencode, QwenModelCatalog::PREFIX_QWEN36 => $qwen36, QwenModelCatalog::PREFIX_QWEN38 => $qwen38] as $prefix => $gatewayAgent) {
                 if (str_starts_with($model, $prefix)) {
                     $aiAgent = $gatewayAgent;
                     $modelOption = substr($model, strlen($prefix));
@@ -127,7 +131,7 @@ final class TestAiController extends AbstractController
         }
 
         if (OpenRouterModelCatalog::AUTOMATIC !== $model) {
-            $choices = $openRouter->choices() + $kiloCode->choices() + $openCode->choices();
+            $choices = $openRouter->choices() + $kiloCode->choices() + $openCode->choices() + $qwen->choices();
             $choice = \is_string($model) ? $choices[$model] ?? null : null;
             if (null === $choice) {
                 return $this->json(['error' => 'Ce modèle est indisponible. Rechargez la console ou sélectionnez un autre modèle.'], Response::HTTP_BAD_REQUEST);
@@ -314,12 +318,12 @@ final class TestAiController extends AbstractController
         return new Response('', Response::HTTP_NO_CONTENT);
     }
 
-    private function renderTerminal(string $template, OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode): Response
+    private function renderTerminal(string $template, OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode, QwenModelCatalog $qwen): Response
     {
         return $this->render($template, [
             'agents' => Agent::all(),
             'tools' => self::TOOLS,
-            'models' => $openRouter->choices(refresh: true) + $kiloCode->choices(refresh: true) + $openCode->choices(refresh: true),
+            'models' => $openRouter->choices(refresh: true) + $kiloCode->choices(refresh: true) + $openCode->choices(refresh: true) + $qwen->choices(refresh: true),
         ]);
     }
 

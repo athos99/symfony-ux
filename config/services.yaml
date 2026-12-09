@@ -31,6 +31,13 @@ services:
         arguments:
             $apiKey: '%env(default::OPENCODE_KEY)%'
 
+    App\Ai\QwenModelCatalog:
+        arguments:
+            $qwen36ApiKey: '%env(default::QWEN36_KEY)%'
+            $qwen38ApiKey: '%env(default::QWEN38_KEY)%'
+            $qwen36BaseUrl: 'https://qwen36-35b-a3b-fp8-app-13331-ai-models-dev-01.apps.soca.lbdev.etat-ge.ch/v1'
+            $qwen38BaseUrl: 'https://litellm-app-13331-litellm-dev-01.apps.soca.lbdev.etat-ge.ch/v1'
+
     ai.platform.model_catalog.openrouter: '@App\Ai\OpenRouterModelCatalog'
 
     Symfony\AI\Agent\InputProcessor\ModelOverrideInputProcessor:
