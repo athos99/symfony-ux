@@ -14,6 +14,6 @@
 
 {% block end %}
     <turbo-stream action="update" target="ai-status">
-        <template>Terminé.</template>
+        <template>{{ 'stream.done'|trans({}, 'messages', locale) }}</template>
     </turbo-stream>
 {% endblock %}

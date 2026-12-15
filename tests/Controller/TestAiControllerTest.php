@@ -984,4 +984,67 @@ final class TestAiControllerTest extends WebTestCase
         self::assertSame(Response::HTTP_NO_CONTENT, $response->getStatusCode());
         self::assertSame([], $session->get('test_ai.history', []));
     }
+
+    public function testPageRendersLanguageSelectorWithAllLanguages(): void
+    {
+        $client = self::createClient();
+        $client->request('GET', '/test_ai');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('select[data-test-ai-target="languageSelect"]');
+
+        $expected = [
+            ['fr', '🇫🇷'],
+            ['en', '🇬🇧'],
+            ['de', '🇩🇪'],
+            ['es', '🇪🇸'],
+            ['pt', '🇵🇹'],
+            ['zh', '🇨🇳'],
+        ];
+
+        foreach ($expected as [$code, $flag]) {
+            self::assertSelectorExists(
+                sprintf('select[data-test-ai-target="languageSelect"] option[value="%s"]', $code),
+            );
+            self::assertSelectorTextSame(
+                sprintf('select[data-test-ai-target="languageSelect"] option[value="%s"]', $code),
+                $flag,
+            );
+        }
+    }
+
+    public function testPageHighlightsCurrentLanguageInSelector(): void
+    {
+        $client = self::createClient();
+        $client->request('GET', '/test_ai');
+
+        self::assertResponseIsSuccessful();
+        // La locale par défaut est fr.
+        self::assertSelectorExists('select[data-test-ai-target="languageSelect"] option[value="fr"][selected]');
+        self::assertSelectorNotExists('select[data-test-ai-target="languageSelect"] option[value="en"][selected]');
+    }
+
+    public function testPageUsesLanguageFromQueryParameter(): void
+    {
+        $client = self::createClient();
+        $client->request('GET', '/test_ai?lang=en');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('select[data-test-ai-target="languageSelect"] option[value="en"][selected]');
+        self::assertSelectorNotExists('select[data-test-ai-target="languageSelect"] option[value="fr"][selected]');
+        // Le titre doit être traduit en anglais.
+        self::assertSelectorTextContains('title', 'AI Test');
+    }
+
+    public function testAiHalPageRendersLanguageSelector(): void
+    {
+        $client = self::createClient();
+        $client->request('GET', '/ai_hal');
+
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('.hal-language-picker');
+        self::assertSelectorCount(6, '.hal-language-picker button.hal-language-btn');
+        // La locale par défaut est fr.
+        self::assertSelectorExists('.hal-language-picker button.hal-language-btn[data-lang="fr"][aria-pressed="true"]');
+    }
 }

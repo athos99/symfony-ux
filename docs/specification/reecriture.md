@@ -13,8 +13,8 @@ Les chemins s’entendent relativement à la racine de l’application. L’inst
 | `GET` | `/` | `app_home` | `200`, titre `Accueil · symfony base` |
 | `GET` | `/test_stimulus` | `app_test_stimulus` | `200`, titre `Test Stimulus · symfony base` |
 | `GET` | `/test_tailwind` | `app_test_tailwind` | `200`, titre `Test Tailwind · symfony base` |
-| `GET` | `/test_ai` | `app_test_ai` | `200`, titre `Test IA · symfony base` |
-| `GET` | `/ai_hal` | `app_ai_hal` | `200`, titre `Test IA · symfony base`, en-tête `HAL 9000` |
+| `GET` | `/test_ai` | `app_test_ai` | `200`, titre `Test IA · symfony base`, accepte `?lang=xx` |
+| `GET` | `/ai_hal` | `app_ai_hal` | `200`, titre `Test IA · symfony base`, en-tête `HAL 9000`, accepte `?lang=xx` |
 | `POST` | `/test_ai/stream` | `app_test_ai_stream` | `200`, flux `text/event-stream`, ou `400` si le choix de modèle est invalide |
 | `POST` | `/test_ai/session/clear` | `app_test_ai_session_clear` | `204`, corps vide |
 
@@ -70,6 +70,18 @@ La page `/test_ai` affiche le titre `Test IA` et utilise les utilitaires Tailwin
 Le sélecteur libellé `Modèle` est une liste déroulante native dans le panneau des réglages. `Automatique` est sélectionné à l’ouverture et le choix en cours s’applique au prochain envoi. Un modèle sans prise en charge des outils est signalé sous le sélecteur. [Gabarit de la console](../../templates/test_ai/index.html.twig) · [Contrôleur de la console](../../assets/controllers/test-ai_controller.js)
 
 Le transcript est une région `role="log"` nommée `Conversation` et peut recevoir le focus pour le défilement au clavier. La saisie est nommée `Votre demande`. Le bouton `Envoyer` déclenche l’envoi. [Contrôleur de la console](../../assets/controllers/test-ai_controller.js) · [Gabarit de la console](../../templates/test_ai/index.html.twig)
+
+Le sélecteur libellé `Modèle` est une liste déroulante native dans le panneau des réglages. `Automatique` est sélectionné à l’ouverture et le choix en cours s’applique au prochain envoi. Un modèle sans prise en charge des outils est signalé sous le sélecteur. [Gabarit de la console](../../templates/test_ai/index.html.twig) · [Contrôleur de la console](../../assets/controllers/test-ai_controller.js)
+
+### Sélecteur de langue
+
+Les deux consoles affichent un sélecteur de langue avec uniquement le drapeau de chaque pays. Les six langues sont : Français (🇫🇷), Anglais (🇬🇧), Allemand (🇩🇪), Espagnol (🇪🇸), Portugais (🇵🇹) et Chinois (🇨🇳). Au chargement de la page, le JavaScript détecte la langue du navigateur (`navigator.language`) et sélectionne l'option correspondante. Cliquer sur un drapeau recharge la page avec le paramètre `?lang=xx`, persistant le choix en session Symfony.
+
+Sur `/test_ai`, le sélecteur apparaît au-dessus de la conversation, sous le titre, sous forme de liste déroulante `<select>` dont chaque option affiche uniquement le drapeau. Sur `/ai_hal`, il s’intègre à l’en-tête HAL avec le style créatif du pupitre (boutons carrés aux couleurs HAL, voyant rouge quand actif, drapeau uniquement).
+
+Toutes les chaînes de l’interface (boutons, labels, libellés d’agent, télémétrie, statut, messages d’erreur) sont traduites via le composant Symfony Translation dans les fichiers `translations/messages.{fr,en,de,es,pt,zh}.php`. Les descriptions des agents (prompts système) sont également traduites et injectées comme message système du modèle en fonction de la langue active.
+
+[Gabarit Test IA](../../templates/test_ai/index.html.twig) · [Gabarit HAL](../../templates/ai_hal/index.html.twig) · [Contrôleur client](../../assets/controllers/test-ai_controller.js) · [Contrôleur serveur](../../src/Controller/TestAiController.php)
 
 ### Interface HAL
 
@@ -194,6 +206,7 @@ Dans le conteneur `php85`, depuis `/var/www/symfony-ux`, installer les dépendan
 | IA avec double déterministe | Une demande produit cinq `message` dont le texte cumulé final est `Bonjour, monde !`, puis `usage` avec `openrouter/auto`, `12`, `34`, `46`, suivi de `references` et `done`. Le transcript final présente la demande et une seule réponse. Les indicateurs du panneau de commandes affichent le modèle, les tokens émis et reçus, ainsi que le débit. |
 | Profiler IA | En développement, envoyer deux demandes successives. Après chacune, ouvrir le panneau IA depuis la barre et vérifier que le profil correspond au `POST /test_ai/stream` du tour et contient sa réponse. |
 | Sélecteur de modèle | Vérifier que la liste libellée `Modèle` figure dans les réglages et reste utilisable à 375 px. Le mode automatique apparaît en premier et les modèles de conversation sont triés par nom au sein de chaque fournisseur. Changer de modèle et vérifier que le flux et la télémétrie reflètent le choix envoyé. Vérifier la liste de repli si le catalogue échoue et l’erreur retournée pour un identifiant inconnu ou un modèle incompatible avec les outils sélectionnés. |
+| Sélecteur de langue | Vérifier que les six langues (🇫🇷, 🇬🇧, 🇩🇪, 🇪🇸, 🇵🇹, 🇨🇳) s’affichent avec uniquement leur drapeau. Sur `/test_ai`, le sélecteur est au-dessus de la conversation. Sur `/ai_hal`, il est dans l’en-tête HAL avec le style créatif du pupitre. La langue du navigateur est détectée au chargement et le bouton actif est surligné. Passer `?lang=en` (ou toute autre langue supportée) et vérifier que tous les textes de la page sont traduits, y compris les noms d’agent et les descriptions de rôle. Recharger avec le même cookie : le choix de langue persiste. |
 | Actualisation OpenRouter | Alimenter le cache avec un premier modèle, modifier la réponse du double OpenRouter, puis charger la console. Le sélecteur reflète la nouvelle réponse même si le cache est encore valide. |
 | Modèles KiloCode | Avec un double KiloCode renvoyant un modèle gratuit, vérifier que le sélecteur affiche une option préfixée `kilocode/` et libellée `Kilo · …`. Envoyer ce modèle et vérifier que l’agent KiloCode reçoit l’identifiant sans préfixe. Vérifier qu’un modèle KiloCode inconnu renvoie un `400` et qu’un modèle payant ou non textuel n’apparaît pas. |
 | Modèles OpenCode | Avec un double OpenCode renvoyant un modèle gratuit, vérifier que le sélecteur affiche une option préfixée `opencode/` et libellée `OpenCode · …`. Envoyer ce modèle et vérifier que l’agent OpenCode reçoit l’identifiant sans préfixe. Vérifier qu’un modèle OpenCode inconnu renvoie un `400` et qu’un modèle payant ou non textuel n’apparaît pas. |
@@ -222,5 +235,6 @@ Le harnais s’exécute dans `php85`. Le mode `bin/verify --fast` lance aussi Bi
 | Effacement et requêtes simultanées | L’interface lance l’effacement en arrière-plan et autorise un nouvel envoi aussitôt. Le résultat d’un effacement concurrent avec une génération ou avec un autre onglet reste à définir et à vérifier si ce cas doit offrir une garantie. |
 | Validation aux frontières | Fixer, si nécessaire, le comportement attendu pour les demandes vides envoyées directement à l’API, les limites d’historique et le rendu des liens et images provenant du Markdown du modèle. Le code de référence échappe le HTML brut et ne définit pas de politique applicative dédiée pour les URL Markdown. |
 | Accessibilité des annonces IA | Les deux consoles présentent `#ai-status` avec `role="status"` pour annoncer les changements d’état. Sur `/test_ai`, la télémétrie est exposée comme liste de définitions dans les réglages. L’extension du contrôle axe aux deux consoles reste à faire. |
+| Sélecteur de langue | La détection de la langue du navigateur est faite côté client (`navigator.language`) pour mettre à jour l’UI sans rechargement. Côté serveur, la locale par défaut est `fr` ; le paramètre `?lang=xx` et la session Symfony permettent de forcer une autre langue. Les traductions utilisent `messages.{fr,en,de,es,pt,zh}.php` avec la clé `messages` passée explicitement à `trans()` pour garantir la bonne locale même quand le traducteur n’a pas été réinitialisé. |
 
 Sources des écarts et cas limites. [Consignes du dépôt](../../AGENTS.md) · [Locale](../../config/packages/translation.yaml) · [Documentation IA existante](../test_ai.md) · [Contrôleur serveur](../../src/Controller/TestAiController.php) · [Contrôleur client](../../assets/controllers/test-ai_controller.js) · [Gabarit IA](../../templates/test_ai/index.html.twig)

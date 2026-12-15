@@ -1,6 +1,6 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Test IA · symfony base{% endblock %}
+{% block title %}{{ 'ai_hal.title'|trans({}, 'messages', locale) }} · symfony base{% endblock %}
 
 {% block stylesheets %}
     <meta name="turbo-cache-control" content="no-cache">
@@ -24,6 +24,7 @@
         data-controller="test-ai"
         data-test-ai-stream-url-value="{{ path('app_test_ai_stream') }}"
         data-test-ai-session-url-value="{{ path('app_test_ai_session_clear') }}"
+        data-test-ai-current-locale-value="{{ locale }}"
     >
         <div class="hal-console__stars" aria-hidden="true"></div>
         <div class="hal-console__grid-bg" aria-hidden="true"></div>
@@ -35,23 +36,21 @@
                     <span class="hal-led" aria-hidden="true"></span>
                     <h1 class="hal-header__title">HAL <span>9000</span></h1>
                 </div>
-                <p class="hal-header__sub">
-                    Heuristically programmed ALgorithmic computer
-                </p>
+                <p class="hal-header__sub">{{ 'ai_hal.subtitle'|trans({}, 'messages', locale) }}</p>
                 <div
                     class="hal-header__meta hal-model-picker hal-caution__item hal-caution__item--model"
                     role="group"
                     aria-labelledby="ai-model-label"
                 >
                     <div class="hal-model-picker__header hal-caution__key">
-                        <label id="ai-model-label" for="ai-model-select">Modèle</label>
+                        <label id="ai-model-label" for="ai-model-select">{{ 'model'|trans({}, 'messages', locale) }}</label>
                         <span data-test-ai-target="modelPosition" aria-hidden="true"></span>
                     </div>
                     <div class="hal-model-picker__controls">
                         <button
                             class="hal-model-picker__control hal-model-picker__button"
                             type="button"
-                            aria-label="Modèle précédent"
+                            aria-label="{{ 'model'|trans({}, 'messages', locale) }} précédent"
                             aria-controls="ai-model-select"
                             data-action="test-ai#stepModel"
                             data-test-ai-direction-param="-1"
@@ -70,7 +69,7 @@
                         <button
                             class="hal-model-picker__control hal-model-picker__button"
                             type="button"
-                            aria-label="Modèle suivant"
+                            aria-label="{{ 'model'|trans({}, 'messages', locale) }} suivant"
                             aria-controls="ai-model-select"
                             data-action="test-ai#stepModel"
                             data-test-ai-direction-param="1"
@@ -78,18 +77,35 @@
                         ><span aria-hidden="true">▶</span></button>
                     </div>
                     <span class="sr-only" role="status" data-test-ai-target="modelAnnouncement"></span>
-                    <p class="hal-model-picker__notice" data-test-ai-target="modelToolsNotice" hidden>
-                        Outils indisponibles pour ce modèle.
-                    </p>
+                    <p class="hal-model-picker__notice" data-test-ai-target="modelToolsNotice" hidden>{{ 'model.tools_unavailable'|trans({}, 'messages', locale) }}</p>
                     {% if models|length < 2 %}
-                        <p class="hal-model-picker__notice">Seul le mode automatique est disponible.</p>
+                        <p class="hal-model-picker__notice">{{ 'model.automatic_only'|trans({}, 'messages', locale) }}</p>
                     {% endif %}
+                </div>
+
+                {# Sélecteur de langue dans le style HAL (créatif) #}
+                <div class="hal-language-picker hal-caution__item hal-caution__item--language" role="group" aria-labelledby="ai-language-label">
+                    <div class="hal-model-picker__header hal-caution__key">
+                        <label id="ai-language-label">{{ 'language'|trans({}, 'messages', locale) }}</label>
+                    </div>
+                    <div class="hal-model-picker__controls">
+                        {% for language in languages %}
+                            <button
+                                type="button"
+                                class="hal-language-btn"
+                                data-lang="{{ language.code }}"
+                                data-action="click->test-ai#setLanguage"
+                                aria-pressed="{% if language.code == locale %}true{% else %}false{% endif %}"
+                                title="{{ language.name }}"
+                            >{{ language.flag }}</button>
+                        {% endfor %}
+                    </div>
                 </div>
             </header>
 
             <div class="hal-console__grid">
                 <aside class="hal-panel hal-eyepanel" aria-label="Pupitre de HAL 9000">
-                    <p class="hal-panel__label">OPTICAL SENSOR · HAL 9000</p>
+                    <p class="hal-panel__label">{{ 'hal.optical_sensor'|trans({}, 'messages', locale) }}</p>
 
                     <div class="hal-zone hal-zone--eye">
                         <div
@@ -184,7 +200,7 @@
 
                     <div class="hal-zone hal-temp">
                         <div class="hal-temp__row">
-                            <label for="ai-temperature" class="hal-temp__label">TEMP</label>
+                            <label for="ai-temperature" class="hal-temp__label">{{ 'temperature'|trans({}, 'messages', locale) }}</label>
                             <input
                                 id="ai-temperature"
                                 data-test-ai-target="temperature"
@@ -195,7 +211,7 @@
                                 max="2"
                                 step="0.1"
                                 value="0.7"
-                                aria-label="Température du modèle"
+                                aria-label="{{ 'temperature'|trans({}, 'messages', locale) }}"
                             >
                             <output
                                 class="hal-temp__value"
@@ -210,11 +226,12 @@
                         <span class="hal-switch"></span>
                         <span class="hal-switch"></span>
                         <span class="hal-switch"></span>
+                        <span class="hal-switch"></span>
                     </div>
                 </aside>
 
                 <aside class="hal-panel hal-controlpanel" aria-labelledby="ai-controls-label">
-                    <p class="hal-panel__label" id="ai-controls-label">Commandes</p>
+                    <p class="hal-panel__label" id="ai-controls-label">{{ 'hal.controls.label'|trans({}, 'messages', locale) }}</p>
 
                     {#
                         Cadre « AGENT » : chaque bouton correspond à un rôle prédéfini
@@ -224,7 +241,7 @@
                         la fois (aria-pressed) ; aucun ne l'est par défaut.
                     #}
                     <div class="hal-zone hal-agents" role="group" aria-label="Choix de l'agent">
-                        <span class="hal-agents__label" aria-hidden="true">AGENT</span>
+                        <span class="hal-agents__label" aria-hidden="true">{{ 'hal.agent.label'|trans({}, 'messages', locale) }}</span>
                         {% for agent in agents %}
                             <button
                                 type="button"
@@ -238,7 +255,7 @@
                     </div>
 
                     <div class="hal-zone hal-agents" role="group" aria-labelledby="ai-tools-label">
-                        <span class="hal-agents__label" id="ai-tools-label">Tools</span>
+                        <span class="hal-agents__label" id="ai-tools-label">{{ 'hal.tools.label'|trans({}, 'messages', locale) }}</span>
                         {% for id, tool in tools %}
                             <button
                                 type="button"
@@ -251,50 +268,33 @@
                         {% endfor %}
                     </div>
 
-                    {#
-                        Cadre « OPTION » : options d'exécution. Le bouton « Session »
-                        (même apparence que les boutons d'agent) active la mémorisation
-                        serveur des requêtes/réponses. La gestion de la session se fait
-                        côté backend (session Symfony).
-                    #}
-                    <div class="hal-zone hal-agents" role="group" aria-label="Options">
-                        <span class="hal-agents__label" aria-hidden="true">OPTION</span>
-                        <button
-                            type="button"
-                            class="hal-agent"
-                            data-test-ai-target="session"
-                            data-action="click->test-ai#toggleSession"
-                            aria-pressed="false"
-                        >Session</button>
-                    </div>
-
                     {# Télémétrie du modèle : nom, tokens émis (prompt) / reçus (complétion)
                        et débit (tokens reçus par seconde), alimentés par l'événement SSE
                        « usage » puis animés à la manière d'un pupitre HAL 9000. #}
                     <div class="hal-caution__telemetry" role="group" aria-label="Télémétrie du modèle">
                         <div class="hal-caution__item hal-caution__item--model">
-                            <span class="hal-caution__key">MODÈLE</span>
+                            <span class="hal-caution__key">{{ 'telemetry.model'|trans({}, 'messages', locale) }}</span>
                             <span
                                 class="hal-caution__value hal-caution__value--model"
                                 data-test-ai-target="model"
                             >—</span>
                         </div>
                         <div class="hal-caution__item">
-                            <span class="hal-caution__key">TOKENS ÉMIS</span>
+                            <span class="hal-caution__key">{{ 'telemetry.tokens_in'|trans({}, 'messages', locale) }}</span>
                             <span
                                 class="hal-caution__value"
                                 data-test-ai-target="tokensIn"
                             >0</span>
                         </div>
                         <div class="hal-caution__item">
-                            <span class="hal-caution__key">TOKENS REÇUS</span>
+                            <span class="hal-caution__key">{{ 'telemetry.tokens_out'|trans({}, 'messages', locale) }}</span>
                             <span
                                 class="hal-caution__value"
                                 data-test-ai-target="tokensOut"
                             >0</span>
                         </div>
                         <div class="hal-caution__item">
-                            <span class="hal-caution__key">DÉBIT · TOK/S</span>
+                            <span class="hal-caution__key">{{ 'telemetry.speed'|trans({}, 'messages', locale) }}</span>
                             <span
                                 class="hal-caution__value"
                                 data-test-ai-target="speed"
@@ -306,37 +306,37 @@
                 <section class="hal-panel hal-terminalpanel" aria-label="Terminal de chat">
                     <div class="hal-terminal">
                         <div class="hal-terminal__bar">
-                            <span class="hal-terminal__title">TERMINAL 01</span>
+                            <span class="hal-terminal__title">{{ 'hal.terminal.title'|trans({}, 'messages', locale) }}</span>
                             <p
                                 id="ai-status"
                                 class="hal-terminal__status"
                                 data-test-ai-target="status"
                                 role="status"
-                            >EN ATTENTE</p>
+                            >{{ 'hal.terminal.status'|trans({}, 'messages', locale) }}</p>
                             <span class="hal-terminal__dots" aria-hidden="true">
                                 <i></i><i></i><i></i>
                             </span>
                         </div>
 
-                        <label for="ai-terminal" class="sr-only">Terminal de chat</label>
+                        <label for="ai-terminal" class="sr-only">{{ 'your_message'|trans({}, 'messages', locale) }}</label>
                         <div class="hal-terminal__field">
                             {# Transcript rendu : demandes en vert, réponses IA en Markdown (ambre). #}
                             <div
                                 class="hal-terminal__screen"
                                 data-test-ai-target="screen"
                                 role="log"
-                                aria-label="Conversation"
+                                aria-label="{{ 'conversation'|trans({}, 'messages', locale) }}"
                             ></div>
                         </div>
 
                         <div class="hal-terminal__composer">
-                            <label for="ai-terminal" class="sr-only">Votre demande</label>
+                            <label for="ai-terminal" class="sr-only">{{ 'your_message'|trans({}, 'messages', locale) }}</label>
                             <textarea
                                 id="ai-terminal"
                                 data-test-ai-target="terminal"
                                 class="hal-terminal__input"
-                                placeholder="> Écrivez votre demande puis cliquez sur « Envoyer »…"
-                                aria-label="Votre demande"
+                                placeholder="{{ 'hal.terminal.placeholder'|trans({}, 'messages', locale) }}"
+                                aria-label="{{ 'your_message'|trans({}, 'messages', locale) }}"
                                 spellcheck="false"
                             ></textarea>
                         </div>
@@ -347,13 +347,13 @@
                                 class="hal-btn hal-btn--primary"
                                 data-test-ai-target="submit"
                                 data-action="click->test-ai#send"
-                            >Envoyer</button>
+                            >{{ 'send'|trans({}, 'messages', locale) }}</button>
                             <button
                                 type="button"
                                 class="hal-btn hal-btn--ghost"
                                 data-action="click->test-ai#reset"
-                            >Effacer</button>
-                            <span class="hal-terminal__hint" aria-hidden="true">F1 · HELP</span>
+                            >{{ 'clear'|trans({}, 'messages', locale) }}</button>
+                            <span class="hal-terminal__hint" aria-hidden="true">{{ 'hal.terminal.hint'|trans({}, 'messages', locale) }}</span>
                         </div>
                     </div>
 

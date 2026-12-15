@@ -371,6 +371,130 @@ try {
     assert.equal(await model.inputValue(), 'demo/vega:free');
     assert.equal(await temperatureValue.textContent(), '0.8');
 
+    // Sélecteur de langue : /test_ai affiche un <select> avec drapeau par langue.
+    await page.goto(new URL('test_ai', baseUrl).href, {
+        waitUntil: 'networkidle',
+    });
+    const languageSelect = page.locator(
+        'select[data-test-ai-target="languageSelect"]',
+    );
+    await languageSelect.waitFor();
+
+    // Six options avec drapeaux (drapeau visible, pas de code de langue).
+    const expectedFlags = [
+        ['fr', '🇫🇷'],
+        ['en', '🇬🇧'],
+        ['de', '🇩🇪'],
+        ['es', '🇪🇸'],
+        ['pt', '🇵🇹'],
+        ['zh', '🇨🇳'],
+    ];
+    for (const [code, flag] of expectedFlags) {
+        const option = languageSelect.locator(`option[value="${code}"]`);
+        await option.waitFor();
+        assert.equal(
+            (await option.textContent()).trim(),
+            flag,
+            `Le drapeau de ${code} doit s’afficher.`,
+        );
+    }
+
+    // Par défaut, le français est sélectionné.
+    assert.equal(await languageSelect.inputValue(), 'fr');
+
+    // Changer de langue recharge la page et traduit les textes.
+    await languageSelect.selectOption('en');
+    await page.waitForURL('**/test_ai**?lang=en', { timeout: 5000 });
+    assert.match(
+        await page.title(),
+        /AI Test/,
+        'Le titre doit être traduit en anglais.',
+    );
+    assert.equal(
+        await page
+            .getByRole('combobox', { name: 'Modèle', exact: true })
+            .locator('..')
+            .locator('label')
+            .textContent(),
+        'Model',
+        'Le label du modèle doit être traduit en anglais.',
+    );
+    assert.equal(
+        await page.getByRole('status').textContent(),
+        'Waiting',
+        'Le statut doit être traduit en anglais.',
+    );
+
+    // Revenir en français.
+    await languageSelect.selectOption('fr');
+    await page.waitForURL('**/test_ai**?lang=fr', { timeout: 5000 });
+    assert.match(
+        await page.title(),
+        /Test IA/,
+        'Le titre doit revenir en français.',
+    );
+    assert.equal(
+        await page.getByRole('status').textContent(),
+        'En attente',
+        'Le statut doit revenir en français.',
+    );
+
+    // Sélecteur de langue sur /ai_hal : boutons avec drapeaux uniquement.
+    await page.goto(new URL('ai_hal', baseUrl).href, {
+        waitUntil: 'networkidle',
+    });
+    const halLanguagePicker = page.locator('.hal-language-picker');
+    await halLanguagePicker.waitFor();
+    assert.equal(
+        await halLanguagePicker.locator('button.hal-language-btn').count(),
+        6,
+        'Le sélecteur HAL doit proposer 6 boutons de langue.',
+    );
+    for (const [code, flag] of expectedFlags) {
+        const btn = halLanguagePicker.locator(
+            `button.hal-language-btn[data-lang="${code}"]`,
+        );
+        await btn.waitFor();
+        assert.equal(
+            (await btn.textContent()).trim(),
+            flag,
+            `Le bouton ${code} de HAL doit afficher uniquement le drapeau.`,
+        );
+    }
+
+    // Par défaut, le français est sélectionné sur HAL.
+    assert.equal(
+        await halLanguagePicker
+            .locator('button.hal-language-btn[data-lang="fr"]')
+            .getAttribute('aria-pressed'),
+        'true',
+    );
+    assert.equal(
+        await halLanguagePicker
+            .locator('button.hal-language-btn[data-lang="en"]')
+            .getAttribute('aria-pressed'),
+        'false',
+    );
+
+    // Cliquer sur le drapeau anglais sur HAL recharge la page et traduit.
+    await halLanguagePicker
+        .locator('button.hal-language-btn[data-lang="en"]')
+        .click();
+    await page.waitForURL('**/ai_hal**?lang=en', { timeout: 5000 });
+    assert.match(
+        await page.title(),
+        /AI Test · symfony base/,
+        'Le titre HAL doit être traduit.',
+    );
+    assert.equal(
+        await page
+            .getByRole('status', { name: /STANDBY/ })
+            .first()
+            .textContent(),
+        'STANDBY',
+        'Le statut HAL doit être traduit en anglais.',
+    );
+
     // Accessibilité : aucune violation axe bloquante (critical/serious).
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     const axeResults = await new AxeBuilder({ page })

@@ -89,8 +89,13 @@ export default class extends Controller {
         'tokensIn',
         'tokensOut',
         'speed',
+        'languageSelect',
     ];
-    static values = { streamUrl: String, sessionUrl: String };
+    static values = {
+        streamUrl: String,
+        sessionUrl: String,
+        currentLocale: String,
+    };
 
     connect() {
         this.abortController = null;
@@ -143,6 +148,7 @@ export default class extends Controller {
         this.renderTemperatureDisplay(this.temperatureTarget?.value ?? '0.7');
         this.modelSelectTarget.selectedIndex = 0;
         this.updateModelDisplay();
+        this.initLanguage();
     }
 
     disconnect() {
@@ -506,6 +512,58 @@ export default class extends Controller {
             );
             this.modelPositionTarget.textContent = `${position} / ${String(count).padStart(digits, '0')}`;
         }
+    }
+
+    /**
+     * Initialise le sélecteur de langue : détecte la langue du navigateur et
+     * sélectionne l'option correspondante dans la liste déroulante.
+     */
+    initLanguage() {
+        if (!this.hasLanguageSelectTarget) {
+            return;
+        }
+        const serverLang = this.currentLocaleValue ?? null;
+        const urlParams = new URLSearchParams(window.location.search);
+        const hasLangParam = urlParams.has('lang');
+
+        const browserLang = this.detectBrowserLanguage();
+        const langToSelect = hasLangParam
+            ? serverLang
+            : (browserLang ?? serverLang ?? 'fr');
+        this.languageSelectTarget.value = langToSelect;
+    }
+
+    /**
+     * Détecte la langue du navigateur parmi les langues supportées.
+     * Retourne le code de langue ou null.
+     */
+    detectBrowserLanguage() {
+        const navLang = navigator.language || navigator.userLanguage;
+        if (!navLang) {
+            return null;
+        }
+        // Normalise : fr-CH → fr, en-US → en, etc.
+        const baseLang = navLang.split('-')[0].split('_')[0].toLowerCase();
+        const supported = ['fr', 'en', 'de', 'es', 'pt', 'zh'];
+        if (supported.includes(baseLang)) {
+            return baseLang;
+        }
+        return null;
+    }
+
+    /**
+     * Change la langue de l'interface en rechargeant la page avec le paramètre
+     * ?lang=xx. La locale est persistée en session par le contrôleur.
+     */
+    setLanguage(event) {
+        const select = event.currentTarget;
+        const lang = select.value;
+        if (!lang) {
+            return;
+        }
+        const url = new URL(window.location);
+        url.searchParams.set('lang', lang);
+        window.location.href = url.toString();
     }
 
     /**

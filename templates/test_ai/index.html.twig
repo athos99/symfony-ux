@@ -1,6 +1,6 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Test IA · symfony base{% endblock %}
+{% block title %}{{ 'test_ai.title'|trans({}, 'messages', locale) }} · symfony base{% endblock %}
 
 {% block stylesheets %}
     <meta name="turbo-cache-control" content="no-cache">
@@ -13,14 +13,34 @@
         data-controller="test-ai"
         data-test-ai-stream-url-value="{{ path('app_test_ai_stream') }}"
         data-test-ai-session-url-value="{{ path('app_test_ai_session_clear') }}"
+        data-test-ai-current-locale-value="{{ locale }}"
     >
-        <h1 class="mb-6 text-3xl">Test IA</h1>
+        <h1 class="mb-6 text-3xl">{{ 'test_ai.title'|trans({}, 'messages', locale) }}</h1>
+
+        {# Sélecteur de langue avec drapeaux #}
+        <div class="mb-6 flex flex-wrap items-center gap-2">
+            <label for="ai-language-select" class="text-sm font-semibold">{{ 'language'|trans({}, 'messages', locale) }}</label>
+            <select
+                id="ai-language-select"
+                class="select w-auto max-w-xs"
+                data-test-ai-target="languageSelect"
+                data-action="change->test-ai#setLanguage"
+            >
+                {% for language in languages %}
+                    <option
+                        value="{{ language.code }}"
+                        {% if language.code == locale %} selected{% endif %}
+                        aria-label="{{ language.name }}"
+                    >{{ language.flag }}</option>
+                {% endfor %}
+            </select>
+        </div>
 
         <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <section class="min-w-0 space-y-3" aria-labelledby="ai-conversation-label">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 id="ai-conversation-label" class="text-xl">Conversation</h2>
-                    <p id="ai-status" class="text-sm" data-test-ai-target="status" role="status">En attente</p>
+                    <h2 id="ai-conversation-label" class="text-xl">{{ 'conversation'|trans({}, 'messages', locale) }}</h2>
+                    <p id="ai-status" class="text-sm" data-test-ai-target="status" role="status">{{ 'status.waiting'|trans({}, 'messages', locale) }}</p>
                 </div>
 
                 <div
@@ -32,7 +52,7 @@
                 ></div>
 
                 <div class="grid gap-2">
-                    <label for="ai-terminal" class="font-semibold">Votre demande</label>
+                    <label for="ai-terminal" class="font-semibold">{{ 'your_message'|trans({}, 'messages', locale) }}</label>
                     <textarea
                         id="ai-terminal"
                         class="textarea w-full"
@@ -47,18 +67,18 @@
                         class="btn btn-primary"
                         data-test-ai-target="submit"
                         data-action="click->test-ai#send"
-                    >Envoyer</button>
-                    <button type="button" class="btn" data-action="click->test-ai#reset">Effacer</button>
+                    >{{ 'send'|trans({}, 'messages', locale) }}</button>
+                    <button type="button" class="btn" data-action="click->test-ai#reset">{{ 'clear'|trans({}, 'messages', locale) }}</button>
                 </div>
 
                 <div id="ai-output" hidden></div>
             </section>
 
             <aside class="min-w-0 space-y-4 rounded-box border border-base-300 p-4" aria-labelledby="ai-controls-label">
-                <h2 id="ai-controls-label" class="text-xl">Réglages</h2>
+                <h2 id="ai-controls-label" class="text-xl">{{ 'settings'|trans({}, 'messages', locale) }}</h2>
 
                 <div class="grid gap-2">
-                    <label for="ai-model-select" class="text-sm font-semibold">Modèle</label>
+                    <label for="ai-model-select" class="text-sm font-semibold">{{ 'model'|trans({}, 'messages', locale) }}</label>
                     <select
                         id="ai-model-select"
                         class="select w-full"
@@ -69,15 +89,15 @@
                             <option value="{{ id }}" data-tools="{{ model.tools ? 'true' : 'false' }}"{% if loop.first %} selected{% endif %}>{{ model.label }}</option>
                         {% endfor %}
                     </select>
-                    <p class="text-sm" data-test-ai-target="modelToolsNotice" hidden>Outils indisponibles pour ce modèle.</p>
+                    <p class="text-sm" data-test-ai-target="modelToolsNotice" hidden>{{ 'model.tools_unavailable'|trans({}, 'messages', locale) }}</p>
                     {% if models|length < 2 %}
-                        <p class="text-sm">Seul le mode automatique est disponible.</p>
+                        <p class="text-sm">{{ 'model.automatic_only'|trans({}, 'messages', locale) }}</p>
                     {% endif %}
                 </div>
 
                 <div class="grid gap-2">
                     <div class="flex justify-between gap-2">
-                        <label for="ai-temperature" class="text-sm font-semibold">Température</label>
+                        <label for="ai-temperature" class="text-sm font-semibold">{{ 'temperature'|trans({}, 'messages', locale) }}</label>
                         <output class="text-sm tabular-nums" data-test-ai-target="temperatureValue" for="ai-temperature">0.7</output>
                     </div>
                     <input
@@ -94,7 +114,7 @@
                 </div>
 
                 <fieldset class="fieldset">
-                    <legend class="fieldset-legend">Agents</legend>
+                    <legend class="fieldset-legend">{{ 'agents'|trans({}, 'messages', locale) }}</legend>
                     <div class="flex flex-wrap gap-2">
                         {% for agent in agents %}
                             <button
@@ -110,7 +130,7 @@
                 </fieldset>
 
                 <fieldset class="fieldset">
-                    <legend class="fieldset-legend">Tools</legend>
+                    <legend class="fieldset-legend">{{ 'tools'|trans({}, 'messages', locale) }}</legend>
                     <div class="flex flex-wrap gap-2">
                         {% for id, tool in tools %}
                             <button
@@ -126,26 +146,26 @@
                 </fieldset>
 
                 <fieldset class="fieldset">
-                    <legend class="fieldset-legend">Options</legend>
+                    <legend class="fieldset-legend">{{ 'options'|trans({}, 'messages', locale) }}</legend>
                     <button
                         type="button"
                         class="btn btn-sm justify-self-start aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-content"
                         data-test-ai-target="session"
                         data-action="click->test-ai#toggleSession"
                         aria-pressed="false"
-                    >Session</button>
+                    >{{ 'session'|trans({}, 'messages', locale) }}</button>
                 </fieldset>
 
                 <section class="space-y-2 border-t border-base-300 pt-4" aria-labelledby="ai-telemetry-label">
-                    <h3 id="ai-telemetry-label" class="text-base">Télémétrie du modèle</h3>
+                    <h3 id="ai-telemetry-label" class="text-base">{{ 'telemetry.title'|trans({}, 'messages', locale) }}</h3>
                     <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
-                        <dt>Modèle</dt>
+                        <dt>{{ 'telemetry.model'|trans({}, 'messages', locale) }}</dt>
                         <dd class="text-right wrap-anywhere" data-test-ai-target="model">—</dd>
-                        <dt>Tokens émis</dt>
+                        <dt>{{ 'telemetry.tokens_in'|trans({}, 'messages', locale) }}</dt>
                         <dd class="text-right tabular-nums" data-test-ai-target="tokensIn">0</dd>
-                        <dt>Tokens reçus</dt>
+                        <dt>{{ 'telemetry.tokens_out'|trans({}, 'messages', locale) }}</dt>
                         <dd class="text-right tabular-nums" data-test-ai-target="tokensOut">0</dd>
-                        <dt>Débit (tok/s)</dt>
+                        <dt>{{ 'telemetry.speed'|trans({}, 'messages', locale) }}</dt>
                         <dd class="text-right tabular-nums" data-test-ai-target="speed">0.0</dd>
                     </dl>
                 </section>

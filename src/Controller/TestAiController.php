@@ -27,6 +27,7 @@ use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
  * Démonstration d'un terminal de chat IA.
@@ -46,12 +47,36 @@ final class TestAiController extends AbstractController
     /**
      * Prompt système utilisé lorsqu'aucun agent n'est sélectionné.
      */
-    private const string DEFAULT_SYSTEM_PROMPT = 'Tu es un assistant de démonstration. Réponds de façon concise et pédagogique.';
+    private const string DEFAULT_SYSTEM_PROMPT_KEY = 'prompt.default';
 
     /**
      * Clé de session stockant l'historique des tours (requête + réponse).
      */
     private const string SESSION_KEY = 'test_ai.history';
+
+    /**
+     * Clé de session stockant la langue choisie pour l'interface.
+     */
+    private const string LOCALE_SESSION_KEY = '_ai_locale';
+
+    /**
+     * Paramètre de requête permettant de forcer la langue de l'interface.
+     */
+    private const string LOCALE_QUERY_PARAM = 'lang';
+
+    /**
+     * Langues disponibles pour le sélecteur, avec leur code, nom et drapeau.
+     *
+     * @var list<array{code: string, name: string, flag: string}>
+     */
+    private const array LANGUAGES = [
+        ['code' => 'fr', 'name' => 'Français', 'flag' => '🇫🇷'],
+        ['code' => 'en', 'name' => 'Anglais', 'flag' => '🇬🇧'],
+        ['code' => 'de', 'name' => 'Allemand', 'flag' => '🇩🇪'],
+        ['code' => 'es', 'name' => 'Espagnol', 'flag' => '🇪🇸'],
+        ['code' => 'pt', 'name' => 'Portugais', 'flag' => '🇵🇹'],
+        ['code' => 'zh', 'name' => 'Chinois', 'flag' => '🇨🇳'],
+    ];
 
     private const array TOOLS = [
         'wikipedia' => ['label' => 'Wikipédia', 'names' => ['wikipedia_search', 'wikipedia_article']],
@@ -65,16 +90,27 @@ final class TestAiController extends AbstractController
      * dans {@see Agent::all()} et transmise à la vue : le frontal ne reçoit que
      * les identifiants et les noms.
      */
+    public function __construct(
+        private readonly TranslatorInterface $translator,
+    ) {
+    }
+
     #[Route('/test_ai', name: 'app_test_ai')]
-    public function index(OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode, QwenModelCatalog $qwen): Response
+    public function index(Request $request, OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode, QwenModelCatalog $qwen): Response
     {
-        return $this->renderTerminal('test_ai/index.html.twig', $openRouter, $kiloCode, $openCode, $qwen);
+        $locale = $this->resolveLocale($request);
+        $request->setLocale($locale);
+
+        return $this->renderTerminal('test_ai/index.html.twig', $locale, $openRouter, $kiloCode, $openCode, $qwen);
     }
 
     #[Route('/ai_hal', name: 'app_ai_hal', methods: ['GET'])]
-    public function ai_hal(OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode, QwenModelCatalog $qwen): Response
+    public function ai_hal(Request $request, OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode, QwenModelCatalog $qwen): Response
     {
-        return $this->renderTerminal('ai_hal/index.html.twig', $openRouter, $kiloCode, $openCode, $qwen);
+        $locale = $this->resolveLocale($request);
+        $request->setLocale($locale);
+
+        return $this->renderTerminal('ai_hal/index.html.twig', $locale, $openRouter, $kiloCode, $openCode, $qwen);
     }
 
     /**
@@ -103,6 +139,9 @@ final class TestAiController extends AbstractController
         OpenCodeModelCatalog $openCode,
         QwenModelCatalog $qwen,
     ): Response {
+        // Détermine la langue de l'interface (session, paramètre ou navigateur).
+        $locale = $this->resolveLocale($request);
+        $request->setLocale($locale);
         // On lit la demande envoyée par le client (JSON: {"message": "..."}),
         // avec repli sur un champ de formulaire classique.
         $message = $this->extractMessage($request);
@@ -148,9 +187,9 @@ final class TestAiController extends AbstractController
         // (prompt système) est résolue côté serveur à partir de {@see Agent::all()} :
         // le client ne transmet que la valeur de l'agent, jamais sa description.
         $agent = Agent::find($this->extractAgent($request));
-        $systemPrompt = self::DEFAULT_SYSTEM_PROMPT;
+        $systemPrompt = $this->translator->trans(self::DEFAULT_SYSTEM_PROMPT_KEY, [], 'messages', $locale);
         if ($agent instanceof Agent) {
-            $systemPrompt = $agent->prompt;
+            $systemPrompt = $this->translator->trans('prompt.'.$agent->id, [], 'messages', $locale);
         }
 
         // Mode session : le client indique s'il faut activer la mémorisation
@@ -183,7 +222,7 @@ final class TestAiController extends AbstractController
         // On neutralise la session le temps du streaming (voir docblock).
         $request->setSession(new Session(new MockArraySessionStorage()));
 
-        return new EventStreamResponse(function () use ($request, $actualSession, $aiAgent, $message, $options, $messages, $sessionEnabled) {
+        return new EventStreamResponse(function () use ($request, $actualSession, $aiAgent, $message, $options, $messages, $sessionEnabled, $locale) {
             // On restaure la vraie session à l'intérieur du générateur, une fois
             // la réponse partie.
             $request->setSession($actualSession);
@@ -229,6 +268,7 @@ final class TestAiController extends AbstractController
                     yield new ServerEvent(
                         $this->renderBlockView('test_ai/_stream.html.twig', 'update', [
                             'text' => $accumulated,
+                            'locale' => $locale,
                         ]),
                         'message',
                     );
@@ -237,10 +277,11 @@ final class TestAiController extends AbstractController
                 // En cas d'erreur (crédits épuisés, réseau, modèle indisponible…),
                 // on pousse un message d'erreur dans le terminal plutôt qu'une page
                 // d'erreur HTML inexploitable par le client SSE.
-                $accumulated = 'Erreur de l’IA : '.$e->getMessage();
+                $accumulated = $this->translator->trans('hal.error', ['%message%' => $e->getMessage()], 'messages', $locale);
                 yield new ServerEvent(
                     $this->renderBlockView('test_ai/_stream.html.twig', 'update', [
                         'text' => $accumulated,
+                        'locale' => $locale,
                     ]),
                     'message',
                 );
@@ -276,7 +317,9 @@ final class TestAiController extends AbstractController
 
             // Événement final : marque la fin du streaming côté client.
             yield new ServerEvent(
-                $this->renderBlockView('test_ai/_stream.html.twig', 'end', []),
+                $this->renderBlockView('test_ai/_stream.html.twig', 'end', [
+                    'locale' => $locale,
+                ]),
                 'done',
             );
         });
@@ -318,13 +361,72 @@ final class TestAiController extends AbstractController
         return new Response('', Response::HTTP_NO_CONTENT);
     }
 
-    private function renderTerminal(string $template, OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode, QwenModelCatalog $qwen): Response
+    private function renderTerminal(string $template, string $locale, OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode, QwenModelCatalog $qwen): Response
     {
+        // Traduit les noms d'agents pour l'affichage frontal.
+        $translatedAgents = [];
+        foreach (Agent::all() as $agent) {
+            $translatedAgents[] = [
+                'id' => $agent->id,
+                'name' => $this->translator->trans('agent.'.$agent->id, [], 'messages', $locale),
+            ];
+        }
+
+        // Traduit les libellés des outils.
+        $translatedTools = [];
+        foreach (self::TOOLS as $id => $tool) {
+            $translatedTools[$id] = [
+                'label' => $this->translator->trans($tool['label'], [], 'messages', $locale),
+                'names' => $tool['names'],
+            ];
+        }
+
         return $this->render($template, [
-            'agents' => Agent::all(),
-            'tools' => self::TOOLS,
+            'locale' => $locale,
+            'languages' => self::LANGUAGES,
+            'agents' => $translatedAgents,
+            'tools' => $translatedTools,
             'models' => $qwen->choices(refresh: true) + $openRouter->choices(refresh: true) + $kiloCode->choices(refresh: true) + $openCode->choices(refresh: true),
         ]);
+    }
+
+    /**
+     * Détermine la locale de l'interface :
+     *  1. paramètre de requête `?lang=xx` (sauvegardé en session) ;
+     *  2. valeur stockée en session (`_ai_locale`) ;
+     *  3. repli sur la locale par défaut du site (`fr`).
+     *
+     * La détection de la langue du navigateur est faite côté client (JavaScript)
+     * pour mettre à jour l'affichage du sélecteur sans rechargement.
+     */
+    private function resolveLocale(Request $request): string
+    {
+        $session = $request->getSession();
+
+        // 1. Paramètre de requête : on le persiste en session.
+        $queryLang = $request->query->get(self::LOCALE_QUERY_PARAM);
+        if ($queryLang && $this->isSupportedLocale($queryLang)) {
+            $session->set(self::LOCALE_SESSION_KEY, $queryLang);
+
+            return $queryLang;
+        }
+
+        // 2. Valeur en session.
+        $sessionLang = $session->get(self::LOCALE_SESSION_KEY);
+        if (\is_string($sessionLang) && $this->isSupportedLocale($sessionLang)) {
+            return $sessionLang;
+        }
+
+        // 3. Repli sur la locale par défaut du site (fr).
+        return 'fr';
+    }
+
+    /**
+     * Indique si un code de langue est parmi les langues supportées.
+     */
+    private function isSupportedLocale(string $locale): bool
+    {
+        return array_any(self::LANGUAGES, fn (array $language): bool => $language['code'] === $locale);
     }
 
     /**

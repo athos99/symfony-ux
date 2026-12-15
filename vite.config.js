@@ -9,7 +9,7 @@ export default defineConfig({
     plugins: [
         Symfony({
             devServerOrigin: 'http://localhost:5173',
-            stimulus: 'assets/controllers.json'
+            stimulus: 'assets/controllers.json',
         }),
         tailwindcss(),
     ],
