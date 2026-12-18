@@ -1,0 +1,32 @@
+# Dépôt et outils CI
+.git
+.github
+.agent
+.kilo
+.vscode
+
+# Dépendances et artefacts générés (reconstruits dans l'image)
+node_modules
+vendor
+var
+public/build
+public/bundles
+test-results
+.phpunit.cache
+.php-cs-fixer.cache
+
+# Fichiers d'environnement : les secrets ne doivent jamais entrer dans l'image.
+# En production, tout vient des variables d'environnement du service Render.
+.env
+.env.*
+
+# Tests et documentation, inutiles à l'exécution
+tests
+features
+docs
+behat.php
+phpstan.neon
+phpunit.dist.xml
+rector.php
+biome.json
+*.md
