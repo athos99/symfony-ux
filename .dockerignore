@@ -17,8 +17,10 @@ test-results
 
 # Fichiers d'environnement : les secrets ne doivent jamais entrer dans l'image.
 # En production, tout vient des variables d'environnement du service Render.
+# Seul le gabarit non sensible .env.dist est conservé (requis par Dotenv).
 .env
 .env.*
+!.env.dist
 
 # Tests et documentation, inutiles à l'exécution
 tests

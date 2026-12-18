@@ -101,6 +101,11 @@ GHCR est vide tant que le premier workflow n'a pas tourné, deux stratégies :
 > (alternative : l'API Render `POST /v1/services/{id}/deploys` avec une clé
 > `RENDER_API_KEY`).
 
+> Le workflow n'appelle le hook que depuis la branche par défaut (`main`),
+> seule à publier le tag `latest` que le service télécharge. Un déclenchement
+> manuel depuis une autre branche construit l'image (tag `sha-<commit>`) sans
+> redéployer le service.
+
 ### 2.5 Variables d'environnement du service
 
 Ouvrir l'onglet **Environment** du service et ajouter (bouton *Add variable*,
@@ -111,6 +116,7 @@ ou *Import from .env* pour un import groupé) :
 | `APP_ENV` | `prod` | non |
 | `APP_DEBUG` | `0` | non |
 | `APP_SECRET` | une valeur aléatoire : `php -r "echo bin2hex(random_bytes(16));"` | **oui** |
+| `DEFAULT_URI` | l'URL publique du service, avec le schéma et le slash final : `https://<service>.onrender.com/` (requise par la configuration de routage pour générer des URL hors requête HTTP) | non |
 | `DATABASE_URL` | l'**Internal Database URL** du PostgreSQL Render | **oui** (contient le mot de passe) |
 | `OPENROUTER_API_KEY` | la clé OpenRouter | **oui** |
 | `MAILER_DSN` | `null://null` (ou un DSN réel) | selon le DSN |
@@ -158,6 +164,7 @@ docker build -t symfony-ux .
 docker run --rm -p 8080:10000 \
   -e APP_ENV=prod -e APP_DEBUG=0 \
   -e APP_SECRET=test-local-secret \
+  -e DEFAULT_URI="http://localhost:8080/" \
   -e DATABASE_URL="postgresql://app:change-me@host.docker.internal:5432/app?serverVersion=16&charset=utf8" \
   symfony-ux
 ```
@@ -184,5 +191,6 @@ plutôt que `latest`.
 | Secrets de développement (`.env.local`) | poste de chaque développeur, hors Git | Git, image |
 
 Symfony donne toujours la priorité aux **vraies variables d'environnement**
-sur les fichiers `.env` : comme l'image ne contient aucun `.env`, seule la
+sur les fichiers `.env` : comme l'image ne contient aucun `.env` (seul le
+gabarit non sensible `.env.dist`, requis par Dotenv, y figure), seule la
 configuration Render s'applique en production.

@@ -4,6 +4,7 @@ set -e
 # Render impose d'écouter sur 0.0.0.0, sur le port défini par PORT (10000 par défaut).
 PORT="${PORT:-10000}"
 sed -i "s/^Listen 80$/Listen ${PORT}/" /etc/apache2/ports.conf
+sed -i "s/<VirtualHost \*:80>/<VirtualHost \*:${PORT}>/" /etc/apache2/sites-enabled/000-default.conf
 
 # Le cache de production est compilé au premier démarrage, avec les variables
 # d'environnement réelles du conteneur (DATABASE_URL, APP_SECRET, etc.),

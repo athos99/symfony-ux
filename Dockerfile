@@ -56,7 +56,7 @@ RUN apt-get update \
         libicu-dev \
         libpq-dev \
         libzip-dev \
-    && docker-php-ext-install -j"$(nproc)" intl pdo_pgsql opcache zip \
+    && docker-php-ext-install -j"$(nproc)" intl pdo_pgsql zip \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && a2enmod rewrite
