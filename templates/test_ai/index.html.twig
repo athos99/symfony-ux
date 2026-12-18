@@ -4,43 +4,47 @@
 
 {% block stylesheets %}
     <meta name="turbo-cache-control" content="no-cache">
+    <meta name="turbo-refresh-method" content="morph">
+    <meta name="turbo-refresh-scroll" content="preserve">
     {{ reprise_entry_link_tags('app') }}
 {% endblock %}
 
 {% block body %}
     <main
+        id="ai-console"
         class="mx-auto max-w-7xl px-4 py-6 sm:px-6"
         data-controller="test-ai"
+        data-action="turbo:before-morph-element->test-ai#rememberControls:self turbo:morph-element->test-ai#restoreControls:self"
         data-test-ai-stream-url-value="{{ path('app_test_ai_stream') }}"
         data-test-ai-session-url-value="{{ path('app_test_ai_session_clear') }}"
-        data-test-ai-current-locale-value="{{ locale }}"
     >
         <h1 class="mb-6 text-3xl">{{ 'test_ai.title'|trans({}, 'messages', locale) }}</h1>
 
-        {# Sélecteur de langue avec drapeaux #}
         <div class="mb-6 flex flex-wrap items-center gap-2">
-            <label for="ai-language-select" class="text-sm font-semibold">{{ 'language'|trans({}, 'messages', locale) }}</label>
-            <select
-                id="ai-language-select"
-                class="select w-auto max-w-xs"
-                data-test-ai-target="languageSelect"
-                data-action="change->test-ai#setLanguage"
-            >
-                {% for language in languages %}
-                    <option
-                        value="{{ language.code }}"
-                        {% if language.code == locale %} selected{% endif %}
-                        aria-label="{{ language.name }}"
-                    >{{ language.flag }}</option>
-                {% endfor %}
-            </select>
+            <span id="ai-language-label" class="text-sm font-semibold">{{ 'language'|trans({}, 'messages', locale) }}</span>
+            <details id="ai-language-picker" class="relative">
+                <summary class="btn btn-sm list-none" aria-labelledby="ai-language-label ai-language-current">
+                    <span id="ai-language-current" lang="{{ locale }}">
+                        {% include 'test_ai/_language_flag.html.twig' with {language: languages[locale]} only %}
+                    </span>
+                    <span class="size-1.5 -translate-y-0.5 rotate-45 border-r border-b" aria-hidden="true"></span>
+                </summary>
+                <div class="absolute z-10 mt-1 grid gap-1 rounded-box border border-base-300 bg-base-100 p-1 shadow-md">
+                    {% include 'test_ai/_language_links.html.twig' with {
+                        languages: languages,
+                        locale: locale,
+                        link_class: 'btn btn-square btn-sm',
+                        active_class: 'btn-primary'
+                    } only %}
+                </div>
+            </details>
         </div>
 
         <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <section class="min-w-0 space-y-3" aria-labelledby="ai-conversation-label">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 id="ai-conversation-label" class="text-xl">{{ 'conversation'|trans({}, 'messages', locale) }}</h2>
-                    <p id="ai-status" class="text-sm" data-test-ai-target="status" role="status">{{ 'status.waiting'|trans({}, 'messages', locale) }}</p>
+                    {% include 'test_ai/_status.html.twig' with {locale: locale, class: 'text-sm', waiting_key: 'status.waiting'} only %}
                 </div>
 
                 <div

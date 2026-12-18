@@ -163,7 +163,7 @@ Le groupe **Agents** du panneau de réglages propose quatre rôles.
 
 | Agent | Comportement |
 | --- | --- |
-| **Standard** | Réponses simples en français, vocabulaire normal, phrases simples, ne ment pas. |
+| **Standard** | Réponses simples dans la langue active, vocabulaire courant et phrases simples. |
 | **Expert** | Arrogant, charabia technique, anglicismes, phrases creuses, se vante, râleur, ment et invente. |
 | **Érudit** | Érudit galant et distingué, politesse extrême, flatteur, écriture inclusive de politesse, vocabulaire recherché, prêt à mentir pour plaire. |
 | **Poète** | S'exprime uniquement par des rimes et des alexandrins. |
@@ -172,8 +172,10 @@ Fonctionnement :
 
 - Les agents sont définis **côté PHP** dans la classe `App\Agent`
   (`src/Agent.php`) : chaque agent porte un identifiant technique (`id`), un nom
-  affichable (`name`) et une description (`prompt`, prompt système). La liste
-  est exposée par `Agent::all()` et retrouvée par `Agent::find($id)`.
+  affichable (`name`) et une description (`prompt`, prompt système).
+  `Agent::all($translator, $locale)` et `Agent::find($id, $translator, $locale)`
+  construisent les agents dans la langue de la console à partir des fichiers
+  `translations/messages.<langue>.php`.
 - Le contrôleur `index()` transmet la liste des agents à la vue ; le template
   génère un bouton par agent (`data-agent-id` = identifiant, libellé = nom). Le
   frontal ne connaît donc que les **identifiants** et les **noms**, jamais les

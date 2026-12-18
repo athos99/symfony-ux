@@ -89,17 +89,17 @@ export default class extends Controller {
         'tokensIn',
         'tokensOut',
         'speed',
-        'languageSelect',
     ];
     static values = {
         streamUrl: String,
         sessionUrl: String,
-        currentLocale: String,
     };
 
     connect() {
         this.abortController = null;
         this.typingTimeout = null;
+        this.isStreaming = false;
+        this.status = { state: 'waiting', detail: '' };
         // Transcript : liste de blocs { role: 'user' | 'ai', text }.
         // L'écran affiche le rendu Markdown de chaque bloc.
         this.blocks = [];
@@ -148,7 +148,6 @@ export default class extends Controller {
         this.renderTemperatureDisplay(this.temperatureTarget?.value ?? '0.7');
         this.modelSelectTarget.selectedIndex = 0;
         this.updateModelDisplay();
-        this.initLanguage();
     }
 
     disconnect() {
@@ -162,6 +161,65 @@ export default class extends Controller {
         if (this.typingTimeout) {
             clearTimeout(this.typingTimeout);
         }
+    }
+
+    /**
+     * Le changement de langue actualise le HTML en conservant ce contrôleur.
+     * Relever les valeurs qui vivent dans les commandes avant cette actualisation.
+     */
+    rememberControls({ detail: { newElement } }) {
+        if (!newElement) {
+            return;
+        }
+        const terminal = this.terminalTarget;
+        this.controlsBeforeMorph = {
+            draft: terminal.value,
+            selection: [
+                terminal.selectionStart,
+                terminal.selectionEnd,
+                terminal.selectionDirection,
+            ],
+            tools: this.selectedTools(),
+            model: this.modelSelectTarget.value,
+            temperature: this.temperatureTarget.value,
+            scrollTop: this.screenTarget.scrollTop,
+            output: document.getElementById('ai-output').textContent,
+            eyeState: this.hasEyeTarget ? this.eyeTarget.dataset.state : null,
+        };
+    }
+
+    restoreControls() {
+        const controls = this.controlsBeforeMorph;
+        this.controlsBeforeMorph = null;
+        if (!controls) {
+            return;
+        }
+
+        this.terminalTarget.value = controls.draft;
+        this.terminalTarget.setSelectionRange(...controls.selection);
+        this.temperatureTarget.value = controls.temperature;
+        this.modelSelectTarget.value = controls.model;
+        if (this.modelSelectTarget.selectedIndex === -1) {
+            this.modelSelectTarget.selectedIndex = 0;
+        }
+        for (const button of this.toolTargets) {
+            button.setAttribute(
+                'aria-pressed',
+                String(controls.tools.includes(button.dataset.toolId)),
+            );
+        }
+        document.getElementById('ai-output').textContent = controls.output;
+        this.submitTarget.disabled = this.isStreaming;
+        this.renderAgents();
+        this.renderSession();
+        this.updateTemperature();
+        this.updateModelDisplay();
+        this.renderStatus();
+        this.setEyeState(controls.eyeState);
+        this.renderChronos();
+        this.renderUsage();
+        this.renderScreen();
+        this.screenTarget.scrollTop = controls.scrollTop;
     }
 
     /**
@@ -215,6 +273,12 @@ export default class extends Controller {
             'aria-pressed',
             String(button.getAttribute('aria-pressed') !== 'true'),
         );
+    }
+
+    selectedTools() {
+        return this.toolTargets
+            .filter((button) => button.getAttribute('aria-pressed') === 'true')
+            .map((button) => button.dataset.toolId);
     }
 
     /**
@@ -515,58 +579,6 @@ export default class extends Controller {
     }
 
     /**
-     * Initialise le sélecteur de langue : détecte la langue du navigateur et
-     * sélectionne l'option correspondante dans la liste déroulante.
-     */
-    initLanguage() {
-        if (!this.hasLanguageSelectTarget) {
-            return;
-        }
-        const serverLang = this.currentLocaleValue ?? null;
-        const urlParams = new URLSearchParams(window.location.search);
-        const hasLangParam = urlParams.has('lang');
-
-        const browserLang = this.detectBrowserLanguage();
-        const langToSelect = hasLangParam
-            ? serverLang
-            : (browserLang ?? serverLang ?? 'fr');
-        this.languageSelectTarget.value = langToSelect;
-    }
-
-    /**
-     * Détecte la langue du navigateur parmi les langues supportées.
-     * Retourne le code de langue ou null.
-     */
-    detectBrowserLanguage() {
-        const navLang = navigator.language || navigator.userLanguage;
-        if (!navLang) {
-            return null;
-        }
-        // Normalise : fr-CH → fr, en-US → en, etc.
-        const baseLang = navLang.split('-')[0].split('_')[0].toLowerCase();
-        const supported = ['fr', 'en', 'de', 'es', 'pt', 'zh'];
-        if (supported.includes(baseLang)) {
-            return baseLang;
-        }
-        return null;
-    }
-
-    /**
-     * Change la langue de l'interface en rechargeant la page avec le paramètre
-     * ?lang=xx. La locale est persistée en session par le contrôleur.
-     */
-    setLanguage(event) {
-        const select = event.currentTarget;
-        const lang = select.value;
-        if (!lang) {
-            return;
-        }
-        const url = new URL(window.location);
-        url.searchParams.set('lang', lang);
-        window.location.href = url.toString();
-    }
-
-    /**
      * Envoi de la demande et ouverture du flux SSE.
      */
     async send() {
@@ -593,7 +605,7 @@ export default class extends Controller {
             output.textContent = '';
         }
 
-        this.setStatus('Génération…');
+        this.setStatus('generating');
         this.setEyeState('thinking');
         this.isStreaming = true;
         this.submitTarget.disabled = true;
@@ -619,9 +631,7 @@ export default class extends Controller {
         // serveur d'inclure l'historique mémorisé et d'enregistrer ce tour.
         const agent = this.activeAgent;
         const session = this.sessionActive;
-        const tools = this.toolTargets
-            .filter((button) => button.getAttribute('aria-pressed') === 'true')
-            .map((button) => button.dataset.toolId);
+        const tools = this.selectedTools();
 
         this.abortController = new AbortController();
         const { signal } = this.abortController;
@@ -664,7 +674,7 @@ export default class extends Controller {
             }
         } catch (error) {
             if (error.name !== 'AbortError') {
-                this.setStatus(`Erreur : ${error.message}`);
+                this.setStatus('error', error.message);
                 this.setEyeState('error');
             }
         } finally {
@@ -799,7 +809,7 @@ export default class extends Controller {
             this.freezeSession();
             this.renderChronos();
             this.renderUsage();
-            this.setStatus('Terminé.');
+            this.setStatus('done');
             this.setEyeState('idle');
             this.placeCaretAtEnd();
         }
@@ -944,7 +954,7 @@ export default class extends Controller {
         if (output) {
             output.textContent = '';
         }
-        this.setStatus(this.hasEyeTarget ? 'EN ATTENTE' : 'En attente');
+        this.setStatus('waiting');
         this.setEyeState('idle');
         this.renderScreen();
     }
@@ -988,9 +998,19 @@ export default class extends Controller {
         }
     }
 
-    setStatus(message) {
+    setStatus(state, detail = '') {
+        this.status = { state, detail };
+        this.renderStatus();
+    }
+
+    renderStatus() {
         if (this.hasStatusTarget) {
-            this.statusTarget.textContent = message;
+            const { state, detail } = this.status;
+            const message = this.statusTarget.dataset[state];
+            this.statusTarget.textContent = message.replace(
+                '%message%',
+                () => detail,
+            );
         }
     }
 
