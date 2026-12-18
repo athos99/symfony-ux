@@ -118,7 +118,8 @@ ou *Import from .env* pour un import groupé) :
 | `APP_SECRET` | une valeur aléatoire : `php -r "echo bin2hex(random_bytes(16));"` | **oui** |
 | `DEFAULT_URI` | l'URL publique du service, avec le schéma et le slash final : `https://<service>.onrender.com/` (requise par la configuration de routage pour générer des URL hors requête HTTP) | non |
 | `DATABASE_URL` | l'**Internal Database URL** du PostgreSQL Render | **oui** (contient le mot de passe) |
-| `OPENROUTER_API_KEY` | la clé OpenRouter | **oui** |
+| `OPENROUTER_KEY` | la clé OpenRouter (lue par `config/packages/ai.yaml` pour le flux réel de la console IA) | **oui** |
+| `KILOCODE_KEY`, `OPENCODE_KEY`, `QWEN36_KEY`, `QWEN38_KEY` | facultatif : clés des autres fournisseurs de la console IA (n'importe quelle valeur si le serveur distant n'en exige pas) | non |
 | `MAILER_DSN` | `null://null` (ou un DSN réel) | selon le DSN |
 | `MESSENGER_TRANSPORT_DSN` | `doctrine://default?auto_setup=0` | non |
 
@@ -153,6 +154,9 @@ Ainsi le schéma est à jour avant que la nouvelle version ne reçoive du trafic
 3. Suivre le déploiement dans Render (onglet *Events* / *Deploys* du service).
 4. Vérifier le site : `https://<service>.onrender.com/`.
 
+> Une poussée qui ne modifie que la documentation (`docs/**` ou fichiers
+> `.md`) ne déclenche ni build ni déploiement.
+
 En cas d'échec : la version précédente continue de tourner (Render ne remplace
 l'instance saine que si la nouvelle démarre et répond). Les logs du build sont
 dans *Actions*, ceux du runtime dans l'onglet *Logs* de Render.
@@ -185,7 +189,7 @@ plutôt que `latest`.
 
 | Secret | Où il vit | Jamais dans |
 | --- | --- | --- |
-| `APP_SECRET`, `DATABASE_URL`, `OPENROUTER_API_KEY` | variables d'environnement du service Render (chiffrées au repos) | Git, image Docker, logs |
+| `APP_SECRET`, `DATABASE_URL`, `OPENROUTER_KEY` | variables d'environnement du service Render (chiffrées au repos) | Git, image Docker, logs |
 | URL du deploy hook | secret GitHub `RENDER_DEPLOY_HOOK` | code, logs du workflow |
 | Token GHCR (option privé) | identifiants de registre Render + scope `read:packages` | Git |
 | Secrets de développement (`.env.local`) | poste de chaque développeur, hors Git | Git, image |

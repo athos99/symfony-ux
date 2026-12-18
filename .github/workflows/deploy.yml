@@ -3,6 +3,11 @@ name: Build and deploy
 on:
     push:
         branches: [main]
+        # Une poussée qui ne modifie que la documentation ne déclenche
+        # ni build ni déploiement.
+        paths-ignore:
+            - "docs/**"
+            - "**.md"
     workflow_dispatch:
 
 # Un seul déploiement à la fois ; on n'annule pas un build en cours.
@@ -18,18 +23,19 @@ jobs:
     image:
         name: Build and push the Docker image
         runs-on: ubuntu-latest
+        timeout-minutes: 30
         permissions:
             contents: read
             packages: write
         steps:
             - name: Checkout
-              uses: actions/checkout@v4
+              uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
             - name: Set up Docker Buildx
-              uses: docker/setup-buildx-action@v3
+              uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
             - name: Log in to the Container registry
-              uses: docker/login-action@v3
+              uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
               with:
                   registry: ${{ env.REGISTRY }}
                   username: ${{ github.actor }}
@@ -37,7 +43,7 @@ jobs:
 
             - name: Extract metadata (tags, labels)
               id: meta
-              uses: docker/metadata-action@v5
+              uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
               with:
                   images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
                   tags: |
@@ -45,7 +51,7 @@ jobs:
                       type=sha,prefix=sha-
 
             - name: Build and push
-              uses: docker/build-push-action@v6
+              uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
               with:
                   context: .
                   # Render n'exige que des images linux/amd64.
@@ -59,6 +65,7 @@ jobs:
     deploy:
         name: Trigger the Render deploy
         runs-on: ubuntu-latest
+        timeout-minutes: 5
         needs: image
         # Le hook n'est appelé que depuis la branche par défaut : c'est la
         # seule à publier le tag latest, que Render télécharge. Un
@@ -74,5 +81,5 @@ jobs:
                       echo "::error::Le secret RENDER_DEPLOY_HOOK n'est pas défini (Settings → Secrets and variables → Actions)."
                       exit 1
                   fi
-                  curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK"
+                  curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 60 --retry 3 --retry-delay 2 --request POST "$RENDER_DEPLOY_HOOK"
                   echo "Déploiement Render déclenché."
