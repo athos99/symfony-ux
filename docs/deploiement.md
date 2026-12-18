@@ -83,8 +83,13 @@ GitHub, *Password*: le token avec `read:packages`.
 
 ### 2.3 bis. Déclencher le premier déploiement
 
-Le service doit au moins être déployé une fois pour exister ; comme le paquet
-GHCR est vide tant que le premier workflow n'a pas tourné, deux stratégies :
+Le service doit au moins être déployé une fois pour exister. Si le paquet GHCR
+contient déjà une image — c'est le cas depuis les premiers passages du workflow
+— créer simplement le service avec `ghcr.io/athos99/symfony-ux:latest` : son
+premier déploiement tire l'image réelle, aucun placeholder n'est nécessaire.
+
+Si le paquet est au contraire vide (aucun workflow n'a encore tourné), deux
+stratégies :
 
 - pousser le code d'abord (le workflow construit puis appelle le hook, mais le
   hook n'existe qu'après la création du service — voir 2.4) ; ou
@@ -124,6 +129,11 @@ ou *Import from .env* pour un import groupé) :
 | `MESSENGER_TRANSPORT_DSN` | `doctrine://default?auto_setup=0` | non |
 
 Choisir *Save and deploy* (ou *Save, rebuild, and deploy*).
+
+> Décision : le paquet GHCR est **public** (option A du mode d'emploi) — Render
+> tire l'image sans identifiants de registre. Le job `deploy` échoue tant que le
+> secret `RENDER_DEPLOY_HOOK` n'est pas configuré (état constaté aux passages
+> #1 et #2 : image publiée, hook non configuré).
 
 > Render chiffre ces valeurs au repos ; elles ne sont jamais visibles dans le
 > code, les logs de build ni Git. Seules les personnes ayant accès au compte
