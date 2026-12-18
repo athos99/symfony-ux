@@ -26,9 +26,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class TestAiControllerTest extends WebTestCase
 {
+    /**
+     * @param array<string, mixed> $options
+     * @param array<string, mixed> $server
+     */
+    #[\Override]
+    protected static function createClient(array $options = [], array $server = []): KernelBrowser
+    {
+        return parent::createClient($options, $server + ['HTTP_ACCEPT_LANGUAGE' => 'fr-CH']);
+    }
+
     public function testPageIsSuccessful(): void
     {
         $client = self::createClient();
@@ -522,7 +533,7 @@ final class TestAiControllerTest extends WebTestCase
 
         // Le groupe Agents expose un bouton par rôle prédéfini,
         // tous inactifs par défaut (aria-pressed="false").
-        foreach (Agent::all() as $agent) {
+        foreach (Agent::all(self::getContainer()->get(TranslatorInterface::class), 'fr') as $agent) {
             self::assertSelectorExists(
                 sprintf('button[data-test-ai-target="agent"][data-agent-id="%s"][aria-pressed="false"]', $agent->id),
             );
@@ -536,11 +547,39 @@ final class TestAiControllerTest extends WebTestCase
 
         // Les boutons d'agent sont générés depuis les définitions PHP (App\Agent) :
         // chaque identifiant est associé à son nom affichable.
-        foreach (Agent::all() as $agent) {
+        foreach (Agent::all(self::getContainer()->get(TranslatorInterface::class), 'fr') as $agent) {
             self::assertSelectorTextContains(
                 sprintf('button[data-test-ai-target="agent"][data-agent-id="%s"]', $agent->id),
                 $agent->name,
             );
+        }
+    }
+
+    public function testAgentNamesAndSystemPromptsFollowTheSelectedLanguage(): void
+    {
+        $client = self::createClient();
+        $languages = [
+            ['fr', '/test_ai', 'Poète', 'Tu es un poète. Tu t’exprimes uniquement par des vers'],
+            ['en', '/test_ai', 'Poet', 'You are a poet. You express yourself only in verse.'],
+            ['de', '/ai_hal', 'Dichter', 'Sie sind ein Dichter. Sie drücken sich nur in Versen aus.'],
+            ['es', '/ai_hal', 'Poeta', 'Eres un poeta. Te expresas únicamente en verso.'],
+            ['pt', '/test_ai', 'Poeta', 'Você é um poeta. Expressa-se apenas em verso.'],
+            ['zh', '/ai_hal', '诗人', '你是一位诗人。你只用诗来表达。'],
+        ];
+
+        foreach ($languages as [$locale, $page, $name, $prompt]) {
+            $client->request('GET', $page.'?lang='.$locale);
+
+            self::assertResponseIsSuccessful();
+            self::assertSelectorTextSame('button[data-agent-id="poete"]', $name);
+
+            StreamingAgent::$lastInput = null;
+            $client->jsonRequest('POST', '/test_ai/stream', ['message' => 'Bonjour', 'agent' => ' poete ']);
+
+            self::assertResponseIsSuccessful();
+            $input = StreamingAgent::lastInput();
+            self::assertInstanceOf(MessageBag::class, $input);
+            self::assertSame($prompt, $input->getSystemMessage()?->getContent());
         }
     }
 
@@ -590,7 +629,7 @@ final class TestAiControllerTest extends WebTestCase
             [],
             [],
             [],
-            ['CONTENT_TYPE' => 'application/json'],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => 'fr-CH'],
             (string) json_encode(['message' => 'Bonjour', 'agent' => 'expert']),
         );
 
@@ -606,7 +645,8 @@ final class TestAiControllerTest extends WebTestCase
 
         $system = $input->getSystemMessage();
         self::assertNotNull($system);
-        self::assertSame(Agent::find('expert')?->prompt, $system->getContent());
+        $translator = self::getContainer()->get(TranslatorInterface::class);
+        self::assertSame($translator->trans('prompt.expert', [], 'messages', 'fr'), $system->getContent());
 
         // Le message utilisateur reste la demande brute : aucune description
         // d'agent n'est injectée côté frontal.
@@ -629,7 +669,7 @@ final class TestAiControllerTest extends WebTestCase
             [],
             [],
             [],
-            ['CONTENT_TYPE' => 'application/json'],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => 'fr-CH'],
             (string) json_encode(['message' => 'Bonjour']),
         );
 
@@ -865,7 +905,7 @@ final class TestAiControllerTest extends WebTestCase
             [],
             [],
             [],
-            ['CONTENT_TYPE' => 'application/json'],
+            ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => 'fr-CH'],
             (string) json_encode(['message' => 'Question 2', 'agent' => 'expert', 'session' => true]),
         );
         $session = new Session(new MockArraySessionStorage());
@@ -888,7 +928,8 @@ final class TestAiControllerTest extends WebTestCase
 
         $system = $input->getSystemMessage();
         self::assertNotNull($system);
-        self::assertSame(Agent::find('expert')?->prompt, $system->getContent());
+        $translator = self::getContainer()->get(TranslatorInterface::class);
+        self::assertSame($translator->trans('prompt.expert', [], 'messages', 'fr'), $system->getContent());
 
         $historyUser = $messages[1]->getContent();
         self::assertIsArray($historyUser);
@@ -985,66 +1026,61 @@ final class TestAiControllerTest extends WebTestCase
         self::assertSame([], $session->get('test_ai.history', []));
     }
 
-    public function testPageRendersLanguageSelectorWithAllLanguages(): void
+    public function testBothConsolesRenderAllLanguageFlags(): void
     {
-        $client = self::createClient();
-        $client->request('GET', '/test_ai');
-
-        self::assertResponseIsSuccessful();
-        self::assertSelectorExists('select[data-test-ai-target="languageSelect"]');
-
+        $client = self::createClient([], ['HTTP_ACCEPT_LANGUAGE' => 'it-CH']);
         $expected = [
-            ['fr', '🇫🇷'],
-            ['en', '🇬🇧'],
-            ['de', '🇩🇪'],
-            ['es', '🇪🇸'],
-            ['pt', '🇵🇹'],
-            ['zh', '🇨🇳'],
+            'fr' => ['fr', 'Français'],
+            'en' => ['gb', 'English'],
+            'de' => ['de', 'Deutsch'],
+            'es' => ['es', 'Español'],
+            'pt' => ['pt', 'Português'],
+            'zh' => ['cn', '中文'],
         ];
 
-        foreach ($expected as [$code, $flag]) {
-            self::assertSelectorExists(
-                sprintf('select[data-test-ai-target="languageSelect"] option[value="%s"]', $code),
-            );
-            self::assertSelectorTextSame(
-                sprintf('select[data-test-ai-target="languageSelect"] option[value="%s"]', $code),
-                $flag,
-            );
+        foreach (['/test_ai' => '#ai-language-picker', '/ai_hal' => '.hal-language-picker'] as $page => $picker) {
+            $client->request('GET', $page);
+
+            self::assertResponseIsSuccessful();
+            self::assertSelectorExists('meta[name="turbo-refresh-method"][content="morph"]');
+            self::assertSelectorExists('#ai-console[data-controller="test-ai"]');
+            self::assertSelectorCount(6, $picker.' a[hreflang]');
+            self::assertSelectorCount(1, $picker.' a[aria-current="true"]');
+            self::assertSelectorExists($picker.' a[hreflang="fr"][aria-current="true"]');
+
+            foreach ($expected as $code => [$flag, $name]) {
+                $link = sprintf('%s a[lang="%s"][hreflang="%s"][href="?lang=%s"][data-turbo-action="replace"][data-turbo-prefetch="false"]', $picker, $code, $code, $code);
+                self::assertSelectorExists(sprintf('%s > img[src="/img/flags/%s.png"][alt="%s"]', $link, $flag, $name));
+                self::assertSelectorTextSame($link, '');
+            }
         }
     }
 
-    public function testPageHighlightsCurrentLanguageInSelector(): void
+    public function testPageUsesSupportedBrowserLanguageByDefault(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_ACCEPT_LANGUAGE' => 'it-CH, de-CH;q=0.9']);
         $client->request('GET', '/test_ai');
 
         self::assertResponseIsSuccessful();
-        // La locale par défaut est fr.
-        self::assertSelectorExists('select[data-test-ai-target="languageSelect"] option[value="fr"][selected]');
-        self::assertSelectorNotExists('select[data-test-ai-target="languageSelect"] option[value="en"][selected]');
+        self::assertSelectorExists('html[lang="de"]');
+        self::assertSelectorExists('#ai-language-picker summary img[src="/img/flags/de.png"]');
+        self::assertSelectorExists('#ai-language-picker a[hreflang="de"][aria-current="true"]');
     }
 
-    public function testPageUsesLanguageFromQueryParameter(): void
+    public function testPageUsesLanguageFromQueryParameterAndPersistsItAcrossConsoles(): void
     {
-        $client = self::createClient();
+        $client = self::createClient([], ['HTTP_ACCEPT_LANGUAGE' => 'de-CH']);
         $client->request('GET', '/test_ai?lang=en');
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorExists('select[data-test-ai-target="languageSelect"] option[value="en"][selected]');
-        self::assertSelectorNotExists('select[data-test-ai-target="languageSelect"] option[value="fr"][selected]');
-        // Le titre doit être traduit en anglais.
+        self::assertSelectorExists('#ai-language-picker summary img[src="/img/flags/gb.png"]');
+        self::assertSelectorExists('#ai-language-picker a[hreflang="en"][aria-current="true"]');
         self::assertSelectorTextContains('title', 'AI Test');
-    }
 
-    public function testAiHalPageRendersLanguageSelector(): void
-    {
-        $client = self::createClient();
         $client->request('GET', '/ai_hal');
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorExists('.hal-language-picker');
-        self::assertSelectorCount(6, '.hal-language-picker button.hal-language-btn');
-        // La locale par défaut est fr.
-        self::assertSelectorExists('.hal-language-picker button.hal-language-btn[data-lang="fr"][aria-pressed="true"]');
+        self::assertSelectorExists('html[lang="en"]');
+        self::assertSelectorExists('.hal-language-picker a[hreflang="en"][aria-current="true"]');
     }
 }

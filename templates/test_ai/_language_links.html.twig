@@ -1,0 +1,16 @@
+{% set query = app.request.query.all %}
+{% for code, language in languages %}
+    {% set active = code == locale %}
+    <a
+        class="{{ link_class }}{% if active and active_class is defined %} {{ active_class }}{% endif %}"
+        href="?{{ query|merge({lang: code})|url_encode }}"
+        lang="{{ code }}"
+        hreflang="{{ code }}"
+        title="{{ language.name }}"
+        {% if active %}aria-current="true"{% endif %}
+        data-turbo-action="replace"
+        data-turbo-prefetch="false"
+    >
+        {% include 'test_ai/_language_flag.html.twig' with {language: language} only %}
+    </a>
+{% endfor %}

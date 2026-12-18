@@ -72,13 +72,23 @@ function collectPageErrors(page) {
     return errors;
 }
 
+async function assertLanguageFlags(picker) {
+    const links = picker.getByRole('link');
+    assert.equal(await links.count(), 6);
+    for (const link of await links.all()) {
+        const flag = link.locator('img');
+        await flag.waitFor();
+        await flag.evaluate((image) => image.decode());
+    }
+}
+
 try {
     if (server) {
         await waitForServer();
     }
 
     browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext();
+    const context = await browser.newContext({ locale: 'fr-CH' });
     const page = await context.newPage();
     const pageErrors = collectPageErrors(page);
 
@@ -361,9 +371,89 @@ try {
         await page.evaluate(() => document.documentElement.scrollWidth),
         375,
     );
+    const draft = '  Brouillon avant le changement\nDeuxième ligne';
+    const terminal = page.locator('#ai-terminal');
+    await prompt.fill(draft);
+    const testAiLanguages = page.locator('#ai-language-picker');
+    const languageSummary = testAiLanguages.locator('summary');
+    const currentFlag = languageSummary.locator('img');
+    assert.equal(await currentFlag.getAttribute('alt'), 'Français');
+    await languageSummary.press('Enter');
+    await assertLanguageFlags(testAiLanguages);
+    assert.equal(
+        await testAiLanguages
+            .getByRole('link', { name: 'Français', exact: true })
+            .getAttribute('aria-current'),
+        'true',
+    );
+
+    await testAiLanguages.getByRole('link', { name: 'English' }).press('Enter');
+    await page.waitForURL('**/test_ai?lang=en', { timeout: 5000 });
+    await page.getByRole('combobox', { name: 'Model', exact: true }).waitFor();
+    assert.equal(await currentFlag.getAttribute('alt'), 'English');
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+    assert.match(
+        await page.title(),
+        /AI Test/,
+        'Le titre doit être traduit en anglais.',
+    );
+    assert.equal(await terminal.inputValue(), draft);
+    assert.equal(
+        await page.locator('#ai-model-select').inputValue(),
+        'demo/vega:free',
+    );
+    assert.equal(
+        await page
+            .locator('[data-test-ai-target="temperatureValue"]')
+            .textContent(),
+        '0.8',
+    );
+    for (const [selector, pressed] of [
+        ['[data-agent-id="standard"]', 'true'],
+        ['[data-tool-id="wikipedia"]', 'false'],
+        ['[data-tool-id="web_page"]', 'true'],
+        ['[data-test-ai-target="session"]', 'false'],
+    ]) {
+        assert.equal(
+            await page.locator(selector).getAttribute('aria-pressed'),
+            pressed,
+        );
+    }
+    assert.deepEqual(
+        await conversation
+            .locator('[data-message-role="user"]')
+            .allTextContents(),
+        ['Bonjour', 'Une autre demande'],
+    );
+    assert.deepEqual(
+        await answers
+            .locator('p')
+            .filter({ hasText: 'Bonjour, monde !' })
+            .allTextContents(),
+        ['Bonjour, monde !', 'Bonjour, monde !'],
+    );
+    assert.equal(await firstAnswer.getByRole('link').count(), 2);
+    assert.equal(
+        await page.locator('[data-test-ai-target="tokensOut"]').textContent(),
+        '34',
+    );
+    assert.equal(await page.locator('#ai-status').textContent(), 'Done.');
+
+    await languageSummary.click();
+    await testAiLanguages.getByRole('link', { name: 'Français' }).click();
+    await page.waitForURL('**/test_ai?lang=fr', { timeout: 5000 });
+    await model.waitFor();
+    assert.match(
+        await page.title(),
+        /Test IA/,
+        'Le titre doit revenir en français.',
+    );
+    assert.equal(await terminal.inputValue(), draft);
+    assert.equal(await answers.count(), 2);
     await conversationPanel.getByRole('button', { name: 'Effacer' }).click();
     await status.getByText('En attente', { exact: true }).waitFor();
     assert.equal(await answers.count(), 0);
+    assert.equal(await terminal.inputValue(), '');
     assert.equal(
         await telemetry.locator('[data-test-ai-target="model"]').textContent(),
         '—',
@@ -371,129 +461,96 @@ try {
     assert.equal(await model.inputValue(), 'demo/vega:free');
     assert.equal(await temperatureValue.textContent(), '0.8');
 
-    // Sélecteur de langue : /test_ai affiche un <select> avec drapeau par langue.
-    await page.goto(new URL('test_ai', baseUrl).href, {
-        waitUntil: 'networkidle',
-    });
-    const languageSelect = page.locator(
-        'select[data-test-ai-target="languageSelect"]',
-    );
-    await languageSelect.waitFor();
-
-    // Six options avec drapeaux (drapeau visible, pas de code de langue).
-    const expectedFlags = [
-        ['fr', '🇫🇷'],
-        ['en', '🇬🇧'],
-        ['de', '🇩🇪'],
-        ['es', '🇪🇸'],
-        ['pt', '🇵🇹'],
-        ['zh', '🇨🇳'],
-    ];
-    for (const [code, flag] of expectedFlags) {
-        const option = languageSelect.locator(`option[value="${code}"]`);
-        await option.waitFor();
-        assert.equal(
-            (await option.textContent()).trim(),
-            flag,
-            `Le drapeau de ${code} doit s’afficher.`,
-        );
-    }
-
-    // Par défaut, le français est sélectionné.
-    assert.equal(await languageSelect.inputValue(), 'fr');
-
-    // Changer de langue recharge la page et traduit les textes.
-    await languageSelect.selectOption('en');
-    await page.waitForURL('**/test_ai**?lang=en', { timeout: 5000 });
-    assert.match(
-        await page.title(),
-        /AI Test/,
-        'Le titre doit être traduit en anglais.',
-    );
-    assert.equal(
-        await page
-            .getByRole('combobox', { name: 'Modèle', exact: true })
-            .locator('..')
-            .locator('label')
-            .textContent(),
-        'Model',
-        'Le label du modèle doit être traduit en anglais.',
-    );
-    assert.equal(
-        await page.getByRole('status').textContent(),
-        'Waiting',
-        'Le statut doit être traduit en anglais.',
-    );
-
-    // Revenir en français.
-    await languageSelect.selectOption('fr');
-    await page.waitForURL('**/test_ai**?lang=fr', { timeout: 5000 });
-    assert.match(
-        await page.title(),
-        /Test IA/,
-        'Le titre doit revenir en français.',
-    );
-    assert.equal(
-        await page.getByRole('status').textContent(),
-        'En attente',
-        'Le statut doit revenir en français.',
-    );
-
-    // Sélecteur de langue sur /ai_hal : boutons avec drapeaux uniquement.
     await page.goto(new URL('ai_hal', baseUrl).href, {
         waitUntil: 'networkidle',
     });
-    const halLanguagePicker = page.locator('.hal-language-picker');
-    await halLanguagePicker.waitFor();
+    const halLanguages = page.locator('.hal-language-picker');
+    await assertLanguageFlags(halLanguages);
     assert.equal(
-        await halLanguagePicker.locator('button.hal-language-btn').count(),
-        6,
-        'Le sélecteur HAL doit proposer 6 boutons de langue.',
-    );
-    for (const [code, flag] of expectedFlags) {
-        const btn = halLanguagePicker.locator(
-            `button.hal-language-btn[data-lang="${code}"]`,
-        );
-        await btn.waitFor();
-        assert.equal(
-            (await btn.textContent()).trim(),
-            flag,
-            `Le bouton ${code} de HAL doit afficher uniquement le drapeau.`,
-        );
-    }
-
-    // Par défaut, le français est sélectionné sur HAL.
-    assert.equal(
-        await halLanguagePicker
-            .locator('button.hal-language-btn[data-lang="fr"]')
-            .getAttribute('aria-pressed'),
+        await halLanguages
+            .getByRole('link', { name: 'Français' })
+            .getAttribute('aria-current'),
         'true',
     );
-    assert.equal(
-        await halLanguagePicker
-            .locator('button.hal-language-btn[data-lang="en"]')
-            .getAttribute('aria-pressed'),
-        'false',
-    );
 
-    // Cliquer sur le drapeau anglais sur HAL recharge la page et traduit.
-    await halLanguagePicker
-        .locator('button.hal-language-btn[data-lang="en"]')
-        .click();
-    await page.waitForURL('**/ai_hal**?lang=en', { timeout: 5000 });
+    const halConversation = page.getByRole('log', { name: 'Conversation' });
+    const halAnswers = halConversation.locator('[data-message-role="ai"]');
+    const halStatus = page.locator('#ai-status');
+    const halSend = page.locator('[data-test-ai-target="submit"]');
+    const halAgent = page.locator('[data-agent-id="expert"]');
+    const halTool = page.locator('[data-tool-id="wikipedia"]');
+    const halModel = page.locator('#ai-model-select');
+    const halTemperature = page.locator('#ai-temperature');
+    await halModel.selectOption('demo/aster');
+    await halTemperature.press('ArrowRight');
+    await halTool.click();
+    await halAgent.click();
+    await terminal.fill('Premier tour HAL');
+    await halSend.click();
+    await halStatus.getByText('Terminé.', { exact: true }).waitFor();
+    await halAnswers.getByText('Bonjour, monde !', { exact: true }).waitFor();
+
+    const { promise: releaseStream, resolve: resumeStream } =
+        Promise.withResolvers();
+    await page.route(
+        '**/test_ai/stream',
+        async (route) => {
+            await releaseStream;
+            await route.continue();
+        },
+        { times: 1 },
+    );
+    await halAgent.click();
+    await terminal.fill('Tour HAL en cours');
+    await halSend.click();
+    await halStatus.getByText('Génération…', { exact: true }).waitFor();
+    await terminal.fill('Brouillon HAL');
+
+    const halEnglish = halLanguages.getByRole('link', { name: 'English' });
+    try {
+        await halEnglish.click();
+        await page.waitForURL('**/ai_hal?lang=en', { timeout: 5000 });
+        await halLanguages
+            .locator('a[hreflang="en"][aria-current="true"]')
+            .waitFor();
+        assert.equal(await terminal.inputValue(), 'Brouillon HAL');
+        assert.equal(await halTool.getAttribute('aria-pressed'), 'true');
+        assert.equal(await halAgent.getAttribute('aria-pressed'), 'false');
+        assert.equal(await halModel.inputValue(), 'demo/aster');
+        assert.equal(await halTemperature.inputValue(), '0.8');
+        assert.equal(await halSend.isDisabled(), true);
+        assert.equal(await halStatus.textContent(), 'Generating…');
+        assert.deepEqual(
+            await halConversation
+                .locator('[data-message-role="user"]')
+                .allTextContents(),
+            ['Premier tour HAL', 'Tour HAL en cours'],
+        );
+        assert.equal(
+            await halAnswers
+                .getByText('Bonjour, monde !', { exact: true })
+                .count(),
+            1,
+        );
+    } finally {
+        resumeStream();
+    }
+    await halStatus.getByText('Done.', { exact: true }).waitFor();
+    await halAnswers
+        .getByText('Bonjour, monde !', { exact: true })
+        .nth(1)
+        .waitFor();
+    assert.equal(await terminal.inputValue(), 'Brouillon HAL');
+    assert.equal(await halEnglish.getAttribute('aria-current'), 'true');
     assert.match(
         await page.title(),
-        /AI Test · symfony base/,
+        /^AI Test\b/,
         'Le titre HAL doit être traduit.',
     );
-    assert.equal(
-        await page
-            .getByRole('status', { name: /STANDBY/ })
-            .first()
-            .textContent(),
-        'STANDBY',
-        'Le statut HAL doit être traduit en anglais.',
-    );
+    await page.goto(new URL('test_ai', baseUrl).href);
+    assert.equal(await currentFlag.getAttribute('alt'), 'English');
+    assert.equal(await terminal.inputValue(), '');
+    assert.equal(await answers.count(), 0);
 
     // Accessibilité : aucune violation axe bloquante (critical/serious).
     await page.goto(baseUrl, { waitUntil: 'networkidle' });

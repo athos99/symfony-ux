@@ -1,0 +1,11 @@
+{% set waiting = waiting_key|trans({}, 'messages', locale) %}
+<p
+    id="ai-status"
+    class="{{ class }}"
+    data-test-ai-target="status"
+    data-waiting="{{ waiting }}"
+    data-generating="{{ 'status.generating'|trans({}, 'messages', locale) }}"
+    data-done="{{ 'stream.done'|trans({}, 'messages', locale) }}"
+    data-error="{{ 'hal.error'|trans({}, 'messages', locale) }}"
+    role="status"
+>{{ waiting }}</p>

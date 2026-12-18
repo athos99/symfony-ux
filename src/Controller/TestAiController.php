@@ -65,17 +65,17 @@ final class TestAiController extends AbstractController
     private const string LOCALE_QUERY_PARAM = 'lang';
 
     /**
-     * Langues disponibles pour le sélecteur, avec leur code, nom et drapeau.
+     * Langues disponibles pour le sélecteur, avec leur nom et le code du drapeau.
      *
-     * @var list<array{code: string, name: string, flag: string}>
+     * @var array<string, array{name: string, flag: string}>
      */
     private const array LANGUAGES = [
-        ['code' => 'fr', 'name' => 'Français', 'flag' => '🇫🇷'],
-        ['code' => 'en', 'name' => 'Anglais', 'flag' => '🇬🇧'],
-        ['code' => 'de', 'name' => 'Allemand', 'flag' => '🇩🇪'],
-        ['code' => 'es', 'name' => 'Espagnol', 'flag' => '🇪🇸'],
-        ['code' => 'pt', 'name' => 'Portugais', 'flag' => '🇵🇹'],
-        ['code' => 'zh', 'name' => 'Chinois', 'flag' => '🇨🇳'],
+        'fr' => ['name' => 'Français', 'flag' => 'fr'],
+        'en' => ['name' => 'English', 'flag' => 'gb'],
+        'de' => ['name' => 'Deutsch', 'flag' => 'de'],
+        'es' => ['name' => 'Español', 'flag' => 'es'],
+        'pt' => ['name' => 'Português', 'flag' => 'pt'],
+        'zh' => ['name' => '中文', 'flag' => 'cn'],
     ];
 
     private const array TOOLS = [
@@ -83,13 +83,6 @@ final class TestAiController extends AbstractController
         'web_page' => ['label' => 'Page web', 'names' => ['scraper']],
     ];
 
-    /**
-     * Page de la démo : affiche le terminal de chat.
-     *
-     * La liste des agents (identifiant, nom, description) est définie côté PHP
-     * dans {@see Agent::all()} et transmise à la vue : le frontal ne reçoit que
-     * les identifiants et les noms.
-     */
     public function __construct(
         private readonly TranslatorInterface $translator,
     ) {
@@ -139,7 +132,7 @@ final class TestAiController extends AbstractController
         OpenCodeModelCatalog $openCode,
         QwenModelCatalog $qwen,
     ): Response {
-        // Détermine la langue de l'interface (session, paramètre ou navigateur).
+        // Détermine la langue de l'interface comme pour les pages des consoles.
         $locale = $this->resolveLocale($request);
         $request->setLocale($locale);
         // On lit la demande envoyée par le client (JSON: {"message": "..."}),
@@ -183,14 +176,8 @@ final class TestAiController extends AbstractController
             $options['model'] = $modelOption;
         }
 
-        // Agent sélectionné par le frontal (identifiant technique). La description
-        // (prompt système) est résolue côté serveur à partir de {@see Agent::all()} :
-        // le client ne transmet que la valeur de l'agent, jamais sa description.
-        $agent = Agent::find($this->extractAgent($request));
-        $systemPrompt = $this->translator->trans(self::DEFAULT_SYSTEM_PROMPT_KEY, [], 'messages', $locale);
-        if ($agent instanceof Agent) {
-            $systemPrompt = $this->translator->trans('prompt.'.$agent->id, [], 'messages', $locale);
-        }
+        $agent = Agent::find($this->extractAgent($request), $this->translator, $locale);
+        $systemPrompt = $agent->prompt ?? $this->translator->trans(self::DEFAULT_SYSTEM_PROMPT_KEY, [], 'messages', $locale);
 
         // Mode session : le client indique s'il faut activer la mémorisation
         // (bouton « Session » de l'en-tête). La gestion de la session est
@@ -363,12 +350,11 @@ final class TestAiController extends AbstractController
 
     private function renderTerminal(string $template, string $locale, OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode, QwenModelCatalog $qwen): Response
     {
-        // Traduit les noms d'agents pour l'affichage frontal.
-        $translatedAgents = [];
-        foreach (Agent::all() as $agent) {
-            $translatedAgents[] = [
+        $agents = [];
+        foreach (Agent::all($this->translator, $locale) as $agent) {
+            $agents[] = [
                 'id' => $agent->id,
-                'name' => $this->translator->trans('agent.'.$agent->id, [], 'messages', $locale),
+                'name' => $agent->name,
             ];
         }
 
@@ -384,7 +370,7 @@ final class TestAiController extends AbstractController
         return $this->render($template, [
             'locale' => $locale,
             'languages' => self::LANGUAGES,
-            'agents' => $translatedAgents,
+            'agents' => $agents,
             'tools' => $translatedTools,
             'models' => $qwen->choices(refresh: true) + $openRouter->choices(refresh: true) + $kiloCode->choices(refresh: true) + $openCode->choices(refresh: true),
         ]);
@@ -394,10 +380,7 @@ final class TestAiController extends AbstractController
      * Détermine la locale de l'interface :
      *  1. paramètre de requête `?lang=xx` (sauvegardé en session) ;
      *  2. valeur stockée en session (`_ai_locale`) ;
-     *  3. repli sur la locale par défaut du site (`fr`).
-     *
-     * La détection de la langue du navigateur est faite côté client (JavaScript)
-     * pour mettre à jour l'affichage du sélecteur sans rechargement.
+     *  3. préférence du navigateur, avec repli sur le français.
      */
     private function resolveLocale(Request $request): string
     {
@@ -405,7 +388,7 @@ final class TestAiController extends AbstractController
 
         // 1. Paramètre de requête : on le persiste en session.
         $queryLang = $request->query->get(self::LOCALE_QUERY_PARAM);
-        if ($queryLang && $this->isSupportedLocale($queryLang)) {
+        if (null !== $queryLang && isset(self::LANGUAGES[$queryLang])) {
             $session->set(self::LOCALE_SESSION_KEY, $queryLang);
 
             return $queryLang;
@@ -413,20 +396,11 @@ final class TestAiController extends AbstractController
 
         // 2. Valeur en session.
         $sessionLang = $session->get(self::LOCALE_SESSION_KEY);
-        if (\is_string($sessionLang) && $this->isSupportedLocale($sessionLang)) {
+        if (\is_string($sessionLang) && isset(self::LANGUAGES[$sessionLang])) {
             return $sessionLang;
         }
 
-        // 3. Repli sur la locale par défaut du site (fr).
-        return 'fr';
-    }
-
-    /**
-     * Indique si un code de langue est parmi les langues supportées.
-     */
-    private function isSupportedLocale(string $locale): bool
-    {
-        return array_any(self::LANGUAGES, fn (array $language): bool => $language['code'] === $locale);
+        return $request->getPreferredLanguage(array_keys(self::LANGUAGES)) ?? 'fr';
     }
 
     /**

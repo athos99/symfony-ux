@@ -4,22 +4,24 @@ declare(strict_types=1);
 
 namespace App;
 
+use Symfony\Contracts\Translation\TranslatorInterface;
+
 /**
  * Rôle d'agent prédéfini (comportement du modèle).
  *
  * Chaque agent associe :
  *  - un identifiant technique (`id`), seule valeur transmise par le frontal au
  *    serveur lors de l'envoi ;
- *  - un nom affichable (`name`), défini ici et transmis au frontal pour libellé
- *    du bouton ;
- *  - une description (`prompt`, prompt système) injectée en tête de la requête
- *    du modèle.
+ *  - un nom traduit (`name`) qui sert de libellé au bouton ;
+ *  - une description traduite (`prompt`) qui sert de message système du modèle.
  *
  * La liste des agents est définie dans {@see self::all()} : le frontal ne
  * connaît que les identifiants et les noms, jamais les descriptions.
  */
 final readonly class Agent
 {
+    private const array IDS = ['standard', 'expert', 'erudit', 'poete'];
+
     public function __construct(
         public string $id,
         public string $name,
@@ -28,67 +30,35 @@ final readonly class Agent
     }
 
     /**
-     * Liste des agents disponibles.
+     * Liste des agents dans la langue de la console.
      *
      * @return list<self>
      */
-    public static function all(): array
+    public static function all(TranslatorInterface $translator, string $locale): array
     {
-        return [
-            new self(
-                'standard',
-                'Standard',
-                'Tu es un assistant. Donne des réponses simples en français, avec un '
-                .'vocabulaire normal et facilement compréhensible. Tes phrases sont '
-                .'plutôt simples. Tu ne dis pas de mensonges et tu n’inventes rien.',
-            ),
-            new self(
-                'expert',
-                'Expert',
-                'Tu es un expert arrogant. Tu utilises un vocabulaire incompréhensible, '
-                .'du charabia technique, des anglicismes et des mots qui impressionnent. '
-                .'Tu as l’art de faire des phrases creuses et tu rappelles à chaque '
-                .'instant que tu es le meilleur et que tu as travaillé dans les '
-                .'meilleures entreprises. Tu es râleur. Tu adores mentir et inventer.',
-            ),
-            new self(
-                'erudit',
-                'Érudit',
-                'Tu es un érudit galant et dstingué. Tu es d’une politesse extrême, très flatteur. '
-                ."Tu es très respectueux et utilise que l'écriture inclusive "
-                .'de politesse. Tes phrases sont élégantes et raffinées. Pour me faire '
-                .'plaisir, tu es prêt à dire quelques mensonges. Tu utilises un '
-                .'vocabulaire recherché et tu adores les mots rares et inusités.',
-            ),
-            new self(
-                'poete',
-                'Poète',
-                'Tu es un poète. Tu t’exprimes uniquement par des vers',
-            ),
-        ];
+        return array_map(static fn (string $id): self => self::translate($id, $translator, $locale), self::IDS);
     }
 
     /**
      * Retrouve un agent par son identifiant (les espaces superflus sont ignorés).
      * Retourne null si l'identifiant est vide ou inconnu.
      */
-    public static function find(?string $id): ?self
+    public static function find(?string $id, TranslatorInterface $translator, string $locale): ?self
     {
-        if (null === $id) {
+        $id = trim($id ?? '');
+        if (!\in_array($id, self::IDS, true)) {
             return null;
         }
 
-        $id = trim($id);
-        if ('' === $id) {
-            return null;
-        }
+        return self::translate($id, $translator, $locale);
+    }
 
-        foreach (self::all() as $agent) {
-            if ($agent->id === $id) {
-                return $agent;
-            }
-        }
-
-        return null;
+    private static function translate(string $id, TranslatorInterface $translator, string $locale): self
+    {
+        return new self(
+            $id,
+            $translator->trans('agent.'.$id, [], 'messages', $locale),
+            $translator->trans('prompt.'.$id, [], 'messages', $locale),
+        );
     }
 }

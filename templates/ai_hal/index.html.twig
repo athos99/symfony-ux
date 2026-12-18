@@ -4,6 +4,8 @@
 
 {% block stylesheets %}
     <meta name="turbo-cache-control" content="no-cache">
+    <meta name="turbo-refresh-method" content="morph">
+    <meta name="turbo-refresh-scroll" content="preserve">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
@@ -20,11 +22,12 @@
         (états idle / typing / thinking / error portés par data-state).
     #}
     <div
+        id="ai-console"
         class="hal-console"
         data-controller="test-ai"
+        data-action="turbo:before-morph-element->test-ai#rememberControls:self turbo:morph-element->test-ai#restoreControls:self"
         data-test-ai-stream-url-value="{{ path('app_test_ai_stream') }}"
         data-test-ai-session-url-value="{{ path('app_test_ai_session_clear') }}"
-        data-test-ai-current-locale-value="{{ locale }}"
     >
         <div class="hal-console__stars" aria-hidden="true"></div>
         <div class="hal-console__grid-bg" aria-hidden="true"></div>
@@ -83,22 +86,14 @@
                     {% endif %}
                 </div>
 
-                {# Sélecteur de langue dans le style HAL (créatif) #}
                 <div class="hal-language-picker hal-caution__item hal-caution__item--language" role="group" aria-labelledby="ai-language-label">
-                    <div class="hal-model-picker__header hal-caution__key">
-                        <label id="ai-language-label">{{ 'language'|trans({}, 'messages', locale) }}</label>
-                    </div>
-                    <div class="hal-model-picker__controls">
-                        {% for language in languages %}
-                            <button
-                                type="button"
-                                class="hal-language-btn"
-                                data-lang="{{ language.code }}"
-                                data-action="click->test-ai#setLanguage"
-                                aria-pressed="{% if language.code == locale %}true{% else %}false{% endif %}"
-                                title="{{ language.name }}"
-                            >{{ language.flag }}</button>
-                        {% endfor %}
+                    <div id="ai-language-label" class="hal-model-picker__header hal-caution__key">{{ 'language'|trans({}, 'messages', locale) }}</div>
+                    <div class="flex flex-wrap gap-1">
+                        {% include 'test_ai/_language_links.html.twig' with {
+                            languages: languages,
+                            locale: locale,
+                            link_class: 'hal-language-btn'
+                        } only %}
                     </div>
                 </div>
             </header>
@@ -307,12 +302,11 @@
                     <div class="hal-terminal">
                         <div class="hal-terminal__bar">
                             <span class="hal-terminal__title">{{ 'hal.terminal.title'|trans({}, 'messages', locale) }}</span>
-                            <p
-                                id="ai-status"
-                                class="hal-terminal__status"
-                                data-test-ai-target="status"
-                                role="status"
-                            >{{ 'hal.terminal.status'|trans({}, 'messages', locale) }}</p>
+                            {% include 'test_ai/_status.html.twig' with {
+                                locale: locale,
+                                class: 'hal-terminal__status',
+                                waiting_key: 'hal.terminal.status'
+                            } only %}
                             <span class="hal-terminal__dots" aria-hidden="true">
                                 <i></i><i></i><i></i>
                             </span>
