@@ -1,0 +1,86 @@
+ai:
+    platform:
+        # Inference Platform configuration.
+        # https://github.com/symfony/ai/tree/main/src/platform#platform-bridges
+        openrouter:
+            api_key: '%env(OPENROUTER_KEY)%'
+        generic:
+            kilocode:
+                base_url: 'https://ai-gateway.kilo.ai/api/v1/'            # ex. http://localhost:8000/v1
+                api_key: '%env(KILOCODE_KEY)%'              # n'importe quelle valeur si le serveur n'en exige pas
+                completions_path: '/chat/completions'
+            opencode:
+                base_url : 'https://opencode.ai/inference/openai/v1'
+                api_key: '%env(OPENCODE_KEY)%'              # n'importe quelle valeur si le serveur n'en exige pas
+                completions_path: '/chat/completions'
+            qwen36:
+                base_url : 'https://qwen36-35b-a3b-fp8-app-13331-ai-models-dev-01.apps.soca.lbdev.etat-ge.ch/v1'
+                api_key: '%env(QWEN36_KEY)%'              # n'importe quelle valeur si le serveur n'en exige pas
+                completions_path: '/chat/completions'
+            qwen38:
+                base_url : 'https://litellm-app-13331-litellm-dev-01.apps.soca.lbdev.etat-ge.ch/v1'
+                api_key: '%env(QWEN38_KEY)%'              # n'importe quelle valeur si le serveur n'en exige pas
+                completions_path: '/chat/completions'
+
+    agent:
+        # Premier agent, lié à la plateforme Qwen36. Le modèle sélectionné
+        # (préfixé `qwen36/` dans la console) est transmis à l'appel via le
+        # ModelOverrideInputProcessor.
+        qwen36:
+            platform: 'ai.platform.generic.qwen36'
+            model:
+                name: 'qwen36/auto'
+            tools:
+                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
+                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
+            max_tool_calls: 6
+            include_sources: true
+        # Deuxième agent, lié à la plateforme Qwen38. Le modèle sélectionné
+        # (préfixé `qwen38/` dans la console) est transmis à l'appel via le
+        # ModelOverrideInputProcessor.
+        qwen38:
+            platform: 'ai.platform.generic.qwen38'
+            model:
+                name: 'qwen38/auto'
+            tools:
+                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
+                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
+            max_tool_calls: 6
+            include_sources: true
+        # Agent configuration: use the OpenRouter model selected for this project.
+        default:
+            platform: 'ai.platform.openrouter'
+            model:
+                name: 'openrouter/auto'
+                options:
+                    temperature: .6
+            tools:
+                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
+                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
+            max_tool_calls: 6
+            include_sources: true
+        # Second agent, bound to the KiloCode generic platform. The selected
+        # model (prefixed `kilocode/` in the console) overrides `kilo-auto/free`
+        # at call time via the ModelOverrideInputProcessor.
+        kilocode:
+            platform: 'ai.platform.generic.kilocode'
+            model:
+                name: 'kilo-auto/free'
+            tools:
+                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
+                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
+            max_tool_calls: 6
+            include_sources: true
+        # Third agent, bound to the OpenCode generic platform. The selected model
+        # (prefixed `opencode/` in the console) overrides `big-pickle` at call
+        # time via the ModelOverrideInputProcessor.
+        opencode:
+            platform: 'ai.platform.generic.opencode'
+            model:
+                name: 'big-pickle'
+            tools:
+                - 'Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia'
+                - 'Symfony\AI\Agent\Bridge\Scraper\Scraper'
+            max_tool_calls: 6
+            include_sources: true
+    store:

@@ -7,7 +7,7 @@
     "license": "MIT",
     "devDependencies": {
         "@axe-core/playwright": "^4.11.0",
-        "@biomejs/biome": "2.6.8",
+        "@biomejs/biome": "^2.6.8",
         "@hotwired/stimulus": "^3.0.0",
         "@hotwired/turbo": "^7.1.0 || ^8.0",
         "@symfony/reprise": "^1.4.0",
@@ -26,5 +26,8 @@
         "format": "biome format --write ./assets ./tests/browser ./vite.config.js",
         "biome:check": "biome check ./assets ./tests/browser ./vite.config.js",
         "biome:fix": "biome check --write ./assets ./tests/browser ./vite.config.js"
+    },
+    "dependencies": {
+        "marked": "^18.3.0"
     }
 }

@@ -19,5 +19,31 @@ services:
     App\:
         resource: "../src/"
 
-    # add more service definitions when explicit configuration is needed
-    # please note that last definitions always *replace* previous ones
+    App\Ai\OpenRouterModelCatalog:
+        arguments:
+            $apiKey: '%env(default::OPENROUTER_KEY)%'
+
+    App\Ai\KiloCodeModelCatalog:
+        arguments:
+            $apiKey: '%env(default::KILOCODE_KEY)%'
+
+    App\Ai\OpenCodeModelCatalog:
+        arguments:
+            $apiKey: '%env(default::OPENCODE_KEY)%'
+
+    App\Ai\QwenModelCatalog:
+        arguments:
+            $qwen36ApiKey: '%env(default::QWEN36_KEY)%'
+            $qwen38ApiKey: '%env(default::QWEN38_KEY)%'
+            $qwen36BaseUrl: 'https://qwen36-35b-a3b-fp8-app-13331-ai-models-dev-01.apps.soca.lbdev.etat-ge.ch/v1'
+            $qwen38BaseUrl: 'https://litellm-app-13331-litellm-dev-01.apps.soca.lbdev.etat-ge.ch/v1'
+
+    ai.platform.model_catalog.openrouter: '@App\Ai\OpenRouterModelCatalog'
+
+    Symfony\AI\Agent\InputProcessor\ModelOverrideInputProcessor:
+        tags:
+            - { name: ai.agent.input_processor, agent: ai.agent.default }
+            - { name: ai.agent.input_processor, agent: ai.agent.kilocode }
+            - { name: ai.agent.input_processor, agent: ai.agent.opencode }
+            - { name: ai.agent.input_processor, agent: ai.agent.qwen36 }
+            - { name: ai.agent.input_processor, agent: ai.agent.qwen38 }

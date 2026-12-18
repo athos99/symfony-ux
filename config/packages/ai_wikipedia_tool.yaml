@@ -1,0 +1,19 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    Symfony\AI\Agent\Bridge\Wikipedia\Wikipedia:
+        arguments:
+            $httpClient: '@test_ai.wikipedia.client'
+            $locale: 'fr'
+
+framework:
+    http_client:
+        scoped_clients:
+            test_ai.wikipedia.client:
+                scope: '^https://fr\.wikipedia\.org/'
+                headers:
+                    User-Agent: 'SymfonyBaseDemo/1.0'
+                timeout: 5
+                max_duration: 10

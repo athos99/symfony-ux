@@ -1,0 +1,12 @@
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    app.test_ai.web_page_http_client:
+        class: Symfony\Component\HttpClient\NoPrivateNetworkHttpClient
+        factory: ['@App\Ai\WebPageHttpClientFactory', '__invoke']
+
+    Symfony\AI\Agent\Bridge\Scraper\Scraper:
+        arguments:
+            $httpClient: '@app.test_ai.web_page_http_client'

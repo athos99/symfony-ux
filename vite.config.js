@@ -10,7 +10,6 @@ export default defineConfig({
         Symfony({
             devServerOrigin: 'http://localhost:5173',
             stimulus: 'assets/controllers.json',
-            copy: [{ from: 'assets/images', to: 'images' }],
         }),
         tailwindcss(),
     ],

@@ -1,112 +1,56 @@
-# AGENTS.md — Projet Symfony UX
+# AGENTS.md — Symfony UX
 
-## Faits vérifiés
+## Avant de modifier le projet
 
-- Symfony **8.1.\***, PHP **8.5** dans le conteneur (`composer.json` exige `php >= 8.4`).
-- Base **PostgreSQL** (`DATABASE_URL` dans `.env`), locale par défaut **`en`**.
-- Assets gérés par **Symfony Reprise + Vite** (`@symfony/reprise` et `vite` dans `package.json`),
-  avec Yarn pour les dépendances JavaScript. Ne pas utiliser npm ; exécuter Yarn dans le conteneur `php85`.
-- **Tailwind CSS v4 + DaisyUI v5** installés et actifs :
-  - `tailwindcss@4.3.5`, `@tailwindcss/vite@4.3.5` (plugin Vite officiel), `daisyui@5.8.2` (`devDependencies`).
-  - Le plugin `tailwindcss()` est ajouté dans `vite.config.js` (après le plugin `Symfony()`).
-  - `assets/styles/app.css` utilise la syntaxe v4 : `@import 'tailwindcss';` puis `@plugin 'daisyui';`
-    (pas de `tailwind.config.js` ni de directives `@tailwind`).
-  - Détection automatique du contenu : Tailwind v4 scanne tout le projet (templates Twig inclus),
-    aucun `content: [...]` à configurer.
-  - Après modif de `package.json` / `yarn.lock`, lancer `yarn install --frozen-lockfile` dans le conteneur.
-- Reprise requiert Node.js **22.18+** ; le conteneur fournit Node.js 26.
-- Les sources front sont dans `assets/`, Vite est configuré dans `vite.config.js` et les fichiers compilés
-  sont publiés dans `public/build/`.
-- Namespace racine `App\` → `src/`, `App\Tests\` → `tests/`.
+- Réponds en français. Préserve les modifications déjà présentes et limite le diff à la demande.
+- Lis les spécifications pertinentes dans [site.md](docs/specification/site.md), [style.md](docs/specification/style.md) et [reecriture.md](docs/specification/reecriture.md). Vérifie le comportement actuel dans le code, la configuration et les tests. Signale les écarts entre le comportement demandé et celui constaté.
+- **Mets à jour [docs/specification/reecriture.md](docs/specification/reecriture.md) à chaque demande de modification**, dans le même diff. Consigne le comportement, les critères de recette ou les décisions concernés.
+- Suis les conventions Symfony et PSR-12 et réutilise les composants et les recipes déjà en place. Pour le PHP, suis le style voisin (`strict_types`, attributs, classes `final` et signatures typées).
 
-## Environnement d'exécution (obligatoire)
+## Environnement obligatoire
 
-Le code source est dans WSL : `/home/user/www/symfony-ux`.
-Il est monté dans le conteneur Docker `php85` sous `/var/www/symfony-ux`
-(montage `/home/user/www` → `/var/www`).
-
-**Exécuter toute commande dans le conteneur, jamais sur l'hôte :**
+Exécute toutes les commandes du projet dans **`php85`**, depuis `/var/www/symfony-ux` (montage du dépôt WSL `/home/user/www/symfony-ux`). Utilise PHP 8.5 et Composer dans ce conteneur. Pour le frontend, utilise exclusivement Yarn 1 avec Node.js 26.
 
 ```bash
-docker exec php85 bash -c "cd /var/www/symfony-ux && <commande>"
+docker exec php85 bash -c 'cd /var/www/symfony-ux && bin/verify'
 ```
 
-Shell interactif :
+Reprends cette forme pour les commandes ci-dessous. Installe les dépendances verrouillées avec `composer install` et `yarn install --frozen-lockfile`. Relance cette commande Yarn après un changement de `package.json` ou `yarn.lock`. Le navigateur Windows accède au site sur `http://localhost:1085/symfony-ux/public/`.
 
-```bash
-docker exec -it php85 bash -c "cd /var/www/symfony-ux && bash"
-```
+## Où intervenir
 
-Outils dans `php85` : `php` 8.5, `composer` 2.11, `node` 26, `yarn` 1.22.
-Ne jamais lancer `php`, `composer`, `yarn`, `vite`, etc. directement sur l'hôte WSL/Windows.
+| Sujet | Fichiers de référence |
+| --- | --- |
+| Contrat commun | Site « symfony base », locale `fr_CH` et HTML `fr-CH`, favicon `public/favicon.png`, fond beige très clair, mise en page responsive et port 80 en déploiement. Voir `config/packages/translation.yaml`, `templates/base.html.twig` et les spécifications. |
+| Pages publiques | `/`, `/test_stimulus`, `/test_tailwind` et `/test_ai`. Routes par attributs dans `src/Controller/`, vues dans `templates/`, tests fonctionnels dans `tests/Controller/`. Composer associe `App\` à `src/` et `App\Tests\` à `tests/`. |
+| Frontend | Entrée `assets/app.js`, contrôleurs dans `assets/controllers/`, Turbo dans `assets/controllers.json`. Reprise et Tailwind passent par `vite.config.js`. Tailwind CSS v4 détecte les sources automatiquement. Configure DaisyUI v5 et le thème `atelier` dans `assets/styles/app.css` avec `@import` et `@plugin`. |
+| Console IA | `src/Controller/TestAiController.php`, `src/Agent.php`, `templates/test_ai/`, `assets/controllers/test-ai_controller.js`, `assets/styles/test-ai.css`. Le flux SSE envoie le texte cumulé via Turbo, puis `usage` et `done`. La mémoire optionnelle utilise la session Symfony. En `test`, `config/services_test.yaml` injecte le double déterministe `tests/Mock/StreamingAgent.php`. En usage réel, Symfony lit `OPENROUTER_KEY`. |
+| Configuration et données | `config/packages/` et `config/services*.yaml`. PostgreSQL via `DATABASE_URL`, base de test suffixée par `_test` et, le cas échéant, `TEST_TOKEN`. Entités dans `src/Entity/`, dépôts dans `src/Repository/`, migrations dans `migrations/`. |
+| Versions et qualité | `composer.json` cible Symfony `8.1.*` et déclare PHP `>=8.4`. Le FrameworkBundle verrouillé exige PHP `>=8.4.1`. Consulte `composer.lock` et `yarn.lock` pour les versions exactes. Les règles sont dans `.php-cs-fixer.dist.php`, `phpstan.neon` (niveau max), `rector.php`, `biome.json` et `phpunit.dist.xml`. |
 
-- URL navigateur (Windows) : `http://localhost:1085/symfony-ux/public/`
-- Xdebug est installé pour le debug et le code coverage depuis VS Code
-  (variables du conteneur : `xdebug.start_with_request=yes`, `xdebug.mode=debug`,
-  `xdebug.client_host=host.docker.internal`).
+### Assets et cache
 
-## Playwright (navigateur)
+- Modifie les sources dans `assets/`. `public/build/`, `var/`, `vendor/` et `node_modules/` sont générés et ignorés par Git.
+- Si `public/build/entrypoints.json` contient `isProd: false` et l’URL de Vite, lance `yarn dev` pour le HMR sur le port 5173 ou `yarn build` pour servir les assets compilés. En production, lance `php bin/console cache:clear --env=prod` après le build.
+- Si PHPStan ne trouve pas le XML du conteneur Symfony, lance `php bin/console cache:clear --env=dev`.
 
-- **Chromium Playwright est installé et disponible sur l'hôte WSL** : `~/.cache/ms-playwright/`
-  (`chromium-1255`, `chromium_headless_shell-1255`, version **159.0.8154.6**), dépendances système incluses.
-- **Google Chrome 158.0.8127.36** est également installé (`/opt/google/chrome/chrome`) : requis par le
-  MCP Playwright de Kilo, lancé avec `npx @playwright/mcp@latest --browser chrome`.
-- Installation / mise à jour (sur l'hôte, hors conteneur) :
+## Tests et vérification
 
-  ```bash
-  npx playwright install chromium   # ou: npx playwright install chrome
-  ```
-- Pour le smoke test du harnais, Playwright lance Chromium dans `php85` ; installer le navigateur et
-  ses bibliothèques système dans ce conteneur :
+1. Ajoute un test pour chaque nouveau comportement ou correctif. Pour une route, un template ou un asset modifié, ajoute une couverture `WebTestCase` et vérifie la page concernée dans Playwright. Respecte le mode strict de Twig et les échecs sur avertissements, notices et dépréciations de PHPUnit.
+2. Après une modification de code, lance `bin/verify --fast`. Il exécute les linters Symfony, Biome, PHP CS Fixer, PHPStan, Rector, PHPUnit et Behat. Les scénarios Behat de site lisent les assets compilés. Lance `yarn build` si le build manque ou pointe vers Vite en mode développement.
+3. Avant de conclure, lance `bin/verify` sans option. Il ajoute les contrôles Composer et Yarn, les vérifications Git, la détection de PostgreSQL et le build. Si PostgreSQL est joignable, lance aussi `bin/verify --with-db` pour exiger la validation du schéma. Dans le script actuel, `--skip-db` annule le forçage et conserve la détection en mode complet.
+4. Si une vérification est bloquée, indique la commande, la cause observée et ce qui a pu être vérifié.
 
-  ```bash
-  docker exec php85 bash -c "cd /var/www/symfony-ux && yarn playwright install chromium"
-  docker exec php85 bash -c "cd /var/www/symfony-ux && yarn playwright install-deps chromium"
-  ```
-- `apt-get update` émet une erreur sur les PPA `ondrej/php` et `ondrej/apache2` (changement de Label) :
-  utiliser `sudo apt-get -o Acquire::AllowReleaseInfoChange=true update`.
+| Besoin | Commande dans `php85` |
+| --- | --- |
+| Cibler PHPUnit | `php bin/phpunit --filter=NomDuTest` |
+| Cibler Behat | `php vendor/bin/behat features/fichier.feature` ou `php vendor/bin/behat --suite=behat-variables` |
+| Vérifier le style ou Rector | `bin/cs --check`, `bin/rector --check`, `yarn biome:check` |
+| Vérifier dans Chromium | `bin/verify --with-browser` |
+| Générer la couverture PHPUnit | `bin/verify --with-coverage` avec Xdebug. Rapport HTML dans `var/coverage/`. |
 
-## DaisyUI MCP server (optionnel)
+- **Behat 4** utilise `behat.php`, les attributs PHP et les scénarios en français de `features/`. Réutilise les contextes de `tests/Behat/`. La suite `behat-variables` couvre le port interne de `rdx/behat-variables` et la substitution `<<NOM>>`.
 
-DaisyUI fournit un **serveur MCP** pour que l'agent génère du code DaisyUI plus fiable
-(doc officielle : `https://daisyui.com/docs/mcp/`). Il n'est **pas installé par défaut** dans ce
-projet ; à configurer dans `kilo.json` (racine) ou `~/.config/kilo/kilo.jsonc` sous la clé `mcp`
-(voir `https://kilo.ai/docs/automate/mcp/using-in-kilo-code`).
-
-Trois options officielles :
-
-1. **Blueprint** (officiel, recommandé, licence requise) — `npx -y daisyui-blueprint@latest`,
-   variables d'env `LICENSE`, `EMAIL`, `FIGMA` (optionnel).
-2. **Context7** (tiers gratuit) — URL distante `https://mcp.context7.com/mcp`.
-3. **daisyUI GitMCP** (tiers gratuit) — `gitmcp.io/saadeghi/daisyui`.
-
-Exemples de config Kilo (format `mcp`, transport `local` STDIO ou `remote` HTTP) :
-
-```jsonc
-{
-    "mcp": {
-        // Blueprint (officiel)
-        "daisyui-blueprint": {
-            "type": "local",
-            "command": ["npx", "-y", "daisyui-blueprint@latest"],
-            "environment": { "LICENSE": "VOTRE_CLE", "EMAIL": "VOTRE_EMAIL" }
-        },
-        // Context7 (tiers)
-        "context7": {
-            "type": "remote",
-            "url": "https://mcp.context7.com/mcp"
-        },
-        // GitMCP (tiers)
-        "daisyui-gitmcp": {
-            "type": "remote",
-            "url": "https://gitmcp.io/saadeghi/daisyui"
-        }
-    }
-}
-```
-
-Utilisation : demander du code DaisyUI en précisant l'option, ex. « ... use context7 » /
-« ... use Blueprint MCP ». Approuver les appels d'outils MCP au premier usage.
 
 ## Commandes utiles
 
@@ -264,24 +208,5 @@ Règles :
 - Ajouter un test à chaque nouveau comportement ou correctif ; ne pas modifier un test sans raison.
 - Si PostgreSQL est disponible, valider aussi le schéma Doctrine avec `--with-db`.
 
-## Tests et spécification
 
-- `phpunit.dist.xml` active `failOnDeprecation`, `failOnNotice`, `failOnWarning` : le code
-  **et** les tests ne doivent produire **aucun** avertissement.
-- En environnement de test : `twig.strict_variables: true` et suffixe de base `_test`
-  (voir `when@test` dans `config/packages/`).
-- La spec `docs/specification/site.md` impose la locale `fr_CH` (`config/packages/translation.yaml`)
-  et le nom de site « symfony base » (titre par défaut de `templates/base.html.twig`, décliné par page).
-  Tout écart doit être signalé.
-- Le smoke test Playwright (`tests/browser/smoke.js`) vérifie : erreurs console, requêtes en échec,
-  titre/favicon, comportement Stimulus, navigation Turbo et accessibilité (axe-core, violations
-  `critical`/`serious` bloquantes). Le serveur PHP local utilise `tests/browser/router.php` pour
-  servir correctement les fichiers statiques (le `public/index.php` seul renvoie du HTML pour les assets).
-
-## Conventions
-
-- Suivre PSR-12 et les conventions Symfony ; réutiliser les recipes existantes.
-- Suivre le style du code existant (attributs PHP 8, classes `final`, paramètres et retours typés).
-- Ne pas inventer d'informations, de commandes ou de configuration.
-  En cas de doute, le signaler explicitement plutôt que deviner.
-- Répondre toujours en français.
+- **Playwright** utilise `tests/browser/smoke.js` et démarre Symfony en `test` via `tests/browser/router.php`. Définis `SMOKE_BASE_URL` si un serveur est déjà disponible. Le smoke test couvre l’accueil, Stimulus et Tailwind, avec axe sur l’accueil. Pour la console IA, vérifie le parcours dédié avec le double de test. Si Chromium ou ses bibliothèques manquent dans `php85`, utilise `yarn playwright install chromium` et, au besoin, `yarn playwright install-deps chromium`.
