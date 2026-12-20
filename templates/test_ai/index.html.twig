@@ -13,13 +13,11 @@
     <main
         id="ai-console"
         class="mx-auto max-w-7xl px-4 py-6 sm:px-6"
-        data-controller="test-ai"
+        data-controller="test-ai help"
         data-action="turbo:before-morph-element->test-ai#rememberControls:self turbo:morph-element->test-ai#restoreControls:self"
         data-test-ai-stream-url-value="{{ path('app_test_ai_stream') }}"
         data-test-ai-session-url-value="{{ path('app_test_ai_session_clear') }}"
     >
-        <h1 class="mb-6 text-3xl">{{ 'test_ai.title'|trans({}, 'messages', locale) }}</h1>
-
         <div class="mb-6 flex flex-wrap items-center gap-2">
             <span id="ai-language-label" class="text-sm font-semibold">{{ 'language'|trans({}, 'messages', locale) }}</span>
             <details id="ai-language-picker" class="relative">
@@ -38,6 +36,8 @@
                     } only %}
                 </div>
             </details>
+            <a class="btn btn-sm" href="{{ path('app_ai_hal') }}">HAL</a>
+            <button type="button" class="btn btn-sm" data-action="click->help#toggle">{{ 'button.help'|trans({}, 'messages', locale) }}</button>
         </div>
 
         <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -126,6 +126,7 @@
                                 class="btn btn-sm aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-content"
                                 data-test-ai-target="agent"
                                 data-agent-id="{{ agent.id }}"
+                                data-tooltip-content="{{ agent.prompt|e }}"
                                 data-action="click->test-ai#selectAgent"
                                 aria-pressed="false"
                             >{{ agent.name }}</button>
@@ -175,5 +176,11 @@
                 </section>
             </aside>
         </div>
+
+        <dialog data-help-target="dialog" class="help-dialog">
+            <h3>{{ 'help.test_ai.title'|trans({}, 'messages', locale) }}</h3>
+            {{ 'help.test_ai.text'|trans({}, 'messages', locale)|raw }}
+            <button type="button" class="btn btn-primary" data-action="click->help#close">{{ 'close'|trans({}, 'messages', locale) }}</button>
+        </dialog>
     </main>
 {% endblock %}

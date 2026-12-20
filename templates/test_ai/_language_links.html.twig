@@ -6,7 +6,7 @@
         href="?{{ query|merge({lang: code})|url_encode }}"
         lang="{{ code }}"
         hreflang="{{ code }}"
-        title="{{ language.name }}"
+        data-tooltip-content="{{ language.name }}"
         {% if active %}aria-current="true"{% endif %}
         data-turbo-action="replace"
         data-turbo-prefetch="false"

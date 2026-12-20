@@ -4,16 +4,14 @@ Le site de démonstration doit être accessible sur Internet en HTTP sur le port
 
 ## Pages publiques
 
-L’accueil `/` donne accès aux quatre démonstrations. [Gabarit de l’accueil](../../templates/home/index.html.twig)
+L’accueil `/` affiche directement la console HAL 9000. L’ancienne page de liens est supprimée et `/ai_hal` répond `404`. [Gabarit de l’accueil HAL](../../templates/ai_hal/index.html.twig)
 
-| Chemin | Lien sur l’accueil | Contenu |
+| Chemin | Page | Contenu |
 | --- | --- | --- |
-| `/test_stimulus` | Test Stimulus | Animation de texte et réglage de la vitesse |
-| `/test_tailwind` | Test Tailwind & DaisyUI | Galerie de composants et de formulaires |
 | `/test_ai` | Test ai | Console IA avec réponse en streaming et panneau de réglages |
-| `/ai_hal` | Ai HAL | Démo IA avec le pupitre HAL 9000 |
+| `/` | Ai HAL | Accueil avec le pupitre HAL 9000 |
 
-Le titre de chaque page contient `symfony base` et son favicon est `public/favicon.png`. La locale Symfony par défaut est `fr_CH` et le document HTML déclare `lang="fr-CH"`. [Gabarit commun](../../templates/base.html.twig) · [Locale Symfony](../../config/packages/translation.yaml)
+Le titre de chaque page contient `symfony base` et son favicon est `public/favicon.png`. La locale Symfony par défaut est `fr_CH` et le document HTML déclare `lang="fr-CH"` sur les démonstrations générales. Les consoles, dont l’accueil HAL, utilisent leur langue active (`fr`, `en`, `de`, `es`, `pt` ou `zh`) pour la locale et l’attribut HTML `lang`. [Gabarit commun](../../templates/base.html.twig) · [Locale Symfony](../../config/packages/translation.yaml)
 
 ## Socle technique
 

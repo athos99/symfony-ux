@@ -2,7 +2,7 @@
 
 **Version du code de référence** `287f329`
 
-« symfony base » est un site public de démonstration en français. L’accueil donne accès à l’animation Stimulus, à la galerie Tailwind CSS et DaisyUI et aux deux consoles de conversation `/test_ai` et `/ai_hal`. L’option Session permet de transmettre les échanges précédents au modèle. [Spécification du site](site.md) · [Style](style.md)
+« symfony base » est un site public de démonstration en français. L’accueil `/` affiche la console HAL 9000. La console `/test_ai` reste accessible à son URL respective. L’option Session permet de transmettre les échanges précédents au modèle. [Spécification du site](site.md) · [Style](style.md)
 
 ## Contrat des routes
 
@@ -10,21 +10,18 @@ Les chemins s’entendent relativement à la racine de l’application. L’inst
 
 | Méthode d’usage | Chemin | Nom de route | Résultat attendu |
 | --- | --- | --- | --- |
-| `GET` | `/` | `app_home` | `200`, titre `Accueil · symfony base` |
-| `GET` | `/test_stimulus` | `app_test_stimulus` | `200`, titre `Test Stimulus · symfony base` |
-| `GET` | `/test_tailwind` | `app_test_tailwind` | `200`, titre `Test Tailwind · symfony base` |
+| `GET` | `/` | `app_ai_hal` | `200`, titre français `Test IA · HAL 9000 · symfony base`, en-tête `HAL 9000`, accepte `?lang=xx` |
 | `GET` | `/test_ai` | `app_test_ai` | `200`, titre `Test IA · symfony base`, accepte `?lang=xx` |
-| `GET` | `/ai_hal` | `app_ai_hal` | `200`, titre `Test IA · symfony base`, en-tête `HAL 9000`, accepte `?lang=xx` |
 | `POST` | `/test_ai/stream` | `app_test_ai_stream` | `200`, flux `text/event-stream`, ou `400` si le choix de modèle est invalide |
 | `POST` | `/test_ai/session/clear` | `app_test_ai_session_clear` | `204`, corps vide |
 
-L’accueil, `/test_stimulus`, `/test_tailwind` et `/test_ai` déclarent des routes sans restriction de méthode HTTP. La démo `/ai_hal` déclare `GET` et les deux actions IA déclarent `POST`. Les routes de diagnostic Symfony appartiennent à l’environnement de développement. [Contrôleurs](../../src/Controller/) · [Routage Symfony 8.1](https://symfony.com/doc/8.1/routing.html#matching-http-methods)
+`/test_ai` déclare une route sans restriction de méthode HTTP. L’accueil HAL `/` déclare `GET` et les deux actions IA déclarent `POST`. L’ancienne URL `/ai_hal` répond `404`, sans redirection. Le contrôleur `HomeController`, son template et la route `app_home` sont supprimés. Les routes de diagnostic Symfony appartiennent à l’environnement de développement. [Contrôleurs](../../src/Controller/) · [Routage Symfony 8.1](https://symfony.com/doc/8.1/routing.html#matching-http-methods)
 
 En développement, la barre Symfony masque les requêtes de génération `/test_ai/stream` dans sa liste AJAX, à la racine du site comme sous un préfixe d’installation. Sur les deux consoles, après l’événement `done` et la fermeture du flux, la barre affiche le profil de la génération grâce à l’en-tête `X-Debug-Token`. Le panneau IA affiche les données du modèle de ce tour. Les fiches restent accessibles via `/_profiler`. [Configuration du profiler](../../config/packages/web_profiler.yaml) · [Client SSE](../../assets/controllers/test-ai_controller.js)
 
 ## Présentation commune
 
-- Servir du HTML UTF-8, déclarer `lang="fr-CH"` à partir de la locale `fr_CH` et utiliser `width=device-width, initial-scale=1` pour le viewport. Le titre par défaut est `symfony base`. Chaque page utilise le titre indiqué dans le tableau et le même favicon PNG, `public/favicon.png`. [Gabarit commun](../../templates/base.html.twig) · [Favicon](../../public/favicon.png)
+- Servir du HTML UTF-8, déclarer `lang="fr-CH"` à partir de la locale `fr_CH` sur les démonstrations générales ; les consoles déclarent leur langue active, y compris HAL à l’accueil. Utiliser `width=device-width, initial-scale=1` pour le viewport. Le titre par défaut est `symfony base`. Chaque page utilise le titre indiqué dans le tableau et le même favicon PNG, `public/favicon.png`. [Gabarit commun](../../templates/base.html.twig) · [Favicon](../../public/favicon.png)
 - Utiliser le thème clair `atelier` pour les démonstrations générales, dont `/test_ai`. Les couleurs de fond de référence sont `#faf6ed` et `#f1e8d8`. Le texte principal est `#39332f`, la couleur primaire `#713743` et l’accent `#a66f59`. Prévoir Fraunces pour les titres, DM Sans pour le texte et DM Mono pour le texte à chasse fixe, avec des polices de repli. [Thème](../../assets/styles/app.css)
 - Charger l’entrée d’assets `app` sur chaque page pour activer les styles, Stimulus et Turbo. Les liens depuis l’accueil sont des liens HTML ordinaires pris en charge par Turbo lorsque JavaScript est disponible. [Entrée front](../../assets/app.js) · [Contrôleurs UX](../../assets/controllers.json)
 
@@ -32,17 +29,9 @@ En développement, la barre Symfony masque les requêtes de génération `/test_
 
 ### Accueil
 
-Afficher les liens `Test Stimulus`, `Test Tailwind & DaisyUI`, `Test ai` et `Ai HAL` dans cet ordre. [Gabarit](../../templates/home/index.html.twig)
+Afficher directement la console HAL, avec ses commandes, son flux et son sélecteur de langue. Les liens de langue de la route `app_ai_hal` doivent générer `/?lang=xx`. [Gabarit](../../templates/ai_hal/index.html.twig)
 
-### Animation Stimulus
-
-Afficher le titre `salut le monde`. Lorsque Stimulus se connecte, le contrôleur `hello` affiche `Hello Stimulus! Edit me in assets/controllers/hello_controller.js`. Un second contrôleur révèle `bonjour tout le monde !` caractère par caractère, avec un premier caractère affiché immédiatement et une pause initiale de 150 ms. Le curseur `Pause entre les lettres` permet de régler cette pause de 50 à 1 000 ms par pas de 50 ms. Chaque changement redémarre l’animation au premier caractère. La sortie est une région `aria-live="polite"`. Quitter la page arrête le minuteur. [Gabarit](../../templates/test_stimulus/index.html.twig) · [Contrôleur Stimulus](../../assets/controllers/stimulus_controller.js) · [Contrôleur hello](../../assets/controllers/hello_controller.js)
-
-### Galerie Tailwind CSS et DaisyUI
-
-Afficher le titre `Tailwind CSS & DaisyUI` et une galerie responsive. La page présente, dans l’ordre, les variantes et tailles de boutons, la typographie avec badges, les formulaires, les alertes, les cartes avec avatar, les étapes et barres de progression, la navigation, les onglets et l’accordéon, puis les utilitaires de mise en page Tailwind. Le pied de page présente la mention Symfony UX et deux libellés de liens de démonstration.
-
-Le formulaire illustre les champs nom, e-mail, ville, date et message, ainsi qu’une case à cocher, un choix radio et un interrupteur. Les boutons utilisent la soumission et la réinitialisation natives. La page est une vitrine statique. Son formulaire, sa navigation illustrative et ses actions de carte ne déclenchent aucun traitement métier. L’accordéon propose deux sections radio exclusives et ouvre la première au chargement. [Gabarit de la galerie](../../templates/test_tailwind/index.html.twig) · [Avatar](../../public/img/avatar.svg)
+L’en-tête propose un lien présenté comme un bouton, libellé exactement `classic`, vers la route `app_test_ai` (`/test_ai`) dans le même onglet. Il reprend désormais la présentation métallique et le voyant des boutons HAL. À partir de 1120 px, le titre, le sous-titre, le bouton, les modèles et les langues tiennent sur une seule rangée ; le sous-titre anglais peut occuper deux lignes. Sur les écrans plus étroits, les éléments reviennent à la ligne sans débordement. Vérifier l’alignement à 1120 et 1280 px, l’accès au bouton à 375 px et la navigation vers la console classique.
 
 ## Consoles de conversation IA
 
@@ -50,7 +39,9 @@ Les deux consoles utilisent les actions `/test_ai/stream` et `/test_ai/session/c
 
 ### Interface Test IA
 
-La page `/test_ai` affiche le titre `Test IA` et utilise les utilitaires Tailwind CSS et les composants DaisyUI du thème commun. À partir du point de rupture `lg` (64 rem), la colonne gauche occupe l’espace disponible et regroupe le transcript défilant, la saisie et les actions `Envoyer` et `Effacer`. La colonne droite de 18 rem regroupe le modèle, la température, les boutons Agents, Tools et Options, puis la télémétrie. Sur un écran plus étroit, les réglages suivent la conversation dans la même colonne. [Gabarit](../../templates/test_ai/index.html.twig) · [Thème](../../assets/styles/app.css)
+L'en-tête de `/test_ai` ne comporte plus de titre ; le lien présenté comme un bouton `HAL` et un nouveau bouton `Aide` sont déplacés à côté du sélecteur de langue. Le bouton `HAL` ouvre la console HAL dans le même onglet via la route `app_ai_hal` (`/`). Le bouton `Aide` ouvre une popup (`<dialog>`) expliquant le fonctionnement de la console. Vérifier leur présence à côté du sélecteur de langue et la navigation de la console classique vers HAL.
+
+La page `/test_ai` n'affiche plus le titre `Test IA` et utilise les utilitaires Tailwind CSS et les composants DaisyUI du thème commun. À partir du point de rupture `lg` (64 rem), la colonne gauche occupe l'espace disponible et regroupe le transcript défilant, la saisie et les actions `Envoyer` et `Effacer`. La colonne droite de 18 rem regroupe le modèle, la température, les boutons Agents, Tools et Options, puis la télémétrie. Sur un écran plus étroit, les réglages suivent la conversation dans la même colonne. [Gabarit](../../templates/test_ai/index.html.twig) · [Thème](../../assets/styles/app.css)
 
 | Interaction | Comportement attendu |
 | --- | --- |
@@ -77,7 +68,7 @@ Le sélecteur libellé `Modèle` est une liste déroulante native dans le pannea
 
 Les deux consoles affichent six drapeaux sous forme d’images PNG servies par le site. Les images représentent la France pour le français, le Royaume-Uni pour l’anglais, l’Allemagne pour l’allemand, l’Espagne pour l’espagnol, le Portugal pour le portugais et la Chine pour le chinois. Le texte alternatif de chaque image donne le nom de la langue. [Images](../../public/img/flags/) · [Source des drapeaux](https://flagpedia.net/download)
 
-Sur `/test_ai`, le sélecteur déroulant sous le titre affiche le drapeau actif lorsqu’il est fermé. Sur `/ai_hal`, les six drapeaux figurent dans l’en-tête du pupitre avec un voyant rouge pour la langue active. Les liens sont utilisables au clavier et signalent la langue active avec `aria-current`.
+Sur `/test_ai`, le sélecteur déroulant sous le titre affiche le drapeau actif lorsqu’il est fermé. Sur `/`, les six drapeaux figurent dans l’en-tête du pupitre avec un voyant rouge pour la langue active. Les liens sont utilisables au clavier et signalent la langue active avec `aria-current`.
 
 Choisir un drapeau actualise la console sur place avec Turbo, met à jour le paramètre `?lang=xx` et enregistre la préférence dans la session Symfony. Les deux consoles lisent cette préférence en l’absence de paramètre. Avant un choix explicite, le serveur utilise l’en-tête `Accept-Language` du navigateur avec un repli sur le français. Le drapeau actif correspond à la langue de l’interface et des messages système des prochains tours.
 
@@ -89,7 +80,7 @@ Toutes les chaînes de l’interface (boutons, labels, libellés d’agent, tél
 
 ### Interface HAL
 
-`/ai_hal` affiche le pupitre avec l’œil, les chronomètres et la température, un terminal de conversation et un panneau de commandes avec les agents, les outils et la télémétrie. Le sélecteur de modèle figure dans l’en-tête. Il comprend la liste native, la position dans le catalogue et deux flèches qui parcourent les modèles en boucle. Les flèches sont désactivées si seul `Automatique` est disponible. Le statut initial est `EN ATTENTE`. L’œil réagit à la frappe, passe en réflexion à l’envoi et signale les erreurs réseau ou HTTP. [Gabarit HAL](../../templates/ai_hal/index.html.twig) · [Comportement](../../assets/controllers/test-ai_controller.js) · [Style](style.md#démo-hal)
+`/` affiche le pupitre avec l’œil, les chronomètres et la température, un terminal de conversation et un panneau de commandes avec les agents, les outils et la télémétrie. Le sélecteur de modèle figure dans l’en-tête. Il comprend la liste native, la position dans le catalogue et deux flèches qui parcourent les modèles en boucle. Les flèches sont désactivées si seul `Automatique` est disponible. Le statut initial est `EN ATTENTE`. L’œil réagit à la frappe, passe en réflexion à l’envoi et signale les erreurs réseau ou HTTP. Un bouton `Aide` dans l’en-tête ouvre une popup expliquant le fonctionnement de la console. [Gabarit HAL](../../templates/ai_hal/index.html.twig) · [Comportement](../../assets/controllers/test-ai_controller.js) · [Style](style.md#démo-hal)
 
 ### Agents et appel au modèle
 
@@ -99,7 +90,7 @@ L’interface envoie un identifiant d’agent. Le serveur retire les espaces de 
 | --- | --- | --- |
 | `standard` | Standard | Répondre simplement dans la langue active, avec des mots courants et sans inventer. |
 | `expert` | Expert | Jouer un expert arrogant, jargonnant et vantard qui se plaint et invente volontiers. |
-| `erudit` | Érudit | Jouer un érudit galant, très poli et flatteur, avec un vocabulaire recherché et une écriture inclusive de politesse. Il est prêt à mentir pour plaire. |
+| `erudit` | Courtisan | Jouer un courtisan galant, flatteur et distingué, d’une politesse extrême, très respectueux, utilisant l’écriture inclusive de politesse, avec un vocabulaire recherché et des mots rares, prêt à dire quelques mensonges sans en inventer, aimant briller en société et approuvant toujours son interlocuteur. |
 | `poete` | Poète | S’exprimer uniquement en vers. |
 
 Sans agent sélectionné ou avec un identifiant inconnu, le serveur utilise le message système général `prompt.default` dans la langue active. Le rôle détermine le message système et le modèle sélectionné détermine le service Symfony AI appelé. L’appel active le streaming, fixe `max_tokens` à `1024` et transmet la température effective du tour. [Contrôleur IA](../../src/Controller/TestAiController.php) · [Configuration IA](../../config/packages/ai.yaml)
@@ -175,7 +166,7 @@ Avec Session activée, le serveur ajoute à chaque requête les paires existante
 
 ### Chronomètres et télémétrie
 
-La console `/ai_hal` affiche quatre chronomètres à sept segments `HH:MM:SS.CC`, calculés avec une horloge monotone côté navigateur. Ils démarrent à `00:00:00.00`. Le chronomètre **Session** mesure un cumul sur la page courante, indépendant du bouton **Session** qui contrôle la mémoire serveur. [Gabarit de la démo HAL](../../templates/ai_hal/index.html.twig)
+La console `/` affiche quatre chronomètres à sept segments `HH:MM:SS.CC`, calculés avec une horloge monotone côté navigateur. Ils démarrent à `00:00:00.00`. Le chronomètre **Session** mesure un cumul sur la page courante, indépendant du bouton **Session** qui contrôle la mémoire serveur. [Gabarit de la démo HAL](../../templates/ai_hal/index.html.twig)
 
 | Chronomètre | Calcul |
 | --- | --- |
@@ -206,13 +197,13 @@ L'image de production est définie par [Dockerfile](../../Dockerfile) (étapes C
 
 | Parcours | Résultat vérifiable |
 | --- | --- |
-| Pages publiques | Les cinq pages répondent `200`. L’accueil expose les quatre liens. Le titre, le favicon, la langue du document et les assets respectent le gabarit commun. |
-| Stimulus et Turbo | Depuis l’accueil, le lien Stimulus fonctionne avec la navigation Turbo. Le texte se révèle progressivement et un changement du curseur relance l’animation. |
+| Pages publiques | Les quatre pages répondent `200`. L’accueil affiche HAL 9000 et `/ai_hal` répond `404`. Le titre, le favicon, la langue du document et les assets respectent le gabarit commun. |
+| Stimulus et Turbo | Depuis l’accueil HAL, les liens de langue fonctionnent avec Turbo à l’URL `/?lang=xx`. |
 | Galerie | Les composants s’affichent sur mobile et bureau. La réinitialisation native restaure les valeurs initiales du formulaire et l’accordéon ouvre au plus une section. |
 | IA avec double déterministe | Une demande produit cinq `message` dont le texte cumulé final est `Bonjour, monde !`, puis `usage` avec `openrouter/auto`, `12`, `34`, `46`, suivi de `references` et `done`. Le transcript final présente la demande et une seule réponse. Les indicateurs du panneau de commandes affichent le modèle, les tokens émis et reçus, ainsi que le débit. |
 | Profiler IA | En développement, envoyer deux demandes successives. Après chacune, ouvrir le panneau IA depuis la barre et vérifier que le profil correspond au `POST /test_ai/stream` du tour et contient sa réponse. |
 | Sélecteur de modèle | Vérifier que la liste libellée `Modèle` figure dans les réglages et reste utilisable à 375 px. Le mode automatique apparaît en premier et les modèles de conversation sont triés par nom au sein de chaque fournisseur. Changer de modèle et vérifier que le flux et la télémétrie reflètent le choix envoyé. Vérifier la liste de repli si le catalogue échoue et l’erreur retournée pour un identifiant inconnu ou un modèle incompatible avec les outils sélectionnés. |
-| Sélecteur de langue | Vérifier les six PNG, leurs noms accessibles, les traductions et le drapeau actif. Sur `/test_ai`, modifier les réglages, envoyer une demande, saisir un brouillon puis choisir un drapeau au clavier. Vérifier les réglages, le brouillon, les échanges et les références. Sur `/ai_hal`, choisir un drapeau pendant une génération et vérifier que la réponse s’affiche jusqu’au bout. En ouvrant une autre console, vérifier qu’elle reprend la langue de la session et démarre avec un transcript vide. |
+| Sélecteur de langue | Vérifier les six PNG, leurs noms accessibles, les traductions et le drapeau actif. Sur `/test_ai`, modifier les réglages, envoyer une demande, saisir un brouillon puis choisir un drapeau au clavier. Vérifier les réglages, le brouillon, les échanges et les références. Sur `/`, choisir un drapeau pendant une génération et vérifier que la réponse s’affiche jusqu’au bout. En ouvrant une autre console, vérifier qu’elle reprend la langue de la session et démarre avec un transcript vide. |
 | Actualisation OpenRouter | Alimenter le cache avec un premier modèle, modifier la réponse du double OpenRouter, puis charger la console. Le sélecteur reflète la nouvelle réponse même si le cache est encore valide. |
 | Modèles KiloCode | Avec un double KiloCode renvoyant un modèle gratuit, vérifier que le sélecteur affiche une option préfixée `kilocode/` et libellée `Kilo · …`. Envoyer ce modèle et vérifier que l’agent KiloCode reçoit l’identifiant sans préfixe. Vérifier qu’un modèle KiloCode inconnu renvoie un `400` et qu’un modèle payant ou non textuel n’apparaît pas. |
 | Modèles OpenCode | Avec un double OpenCode renvoyant un modèle gratuit, vérifier que le sélecteur affiche une option préfixée `opencode/` et libellée `OpenCode · …`. Envoyer ce modèle et vérifier que l’agent OpenCode reçoit l’identifiant sans préfixe. Vérifier qu’un modèle OpenCode inconnu renvoie un `400` et qu’un modèle payant ou non textuel n’apparaît pas. |
@@ -221,11 +212,11 @@ L'image de production est définie par [Dockerfile](../../Dockerfile) (étapes C
 | Agents et température | Choisir le même rôle dans chacune des six langues et vérifier que le libellé affiché et le message système reçu par le double correspondent à la langue choisie. Un agent inconnu utilise le prompt général. Les valeurs proches et hors bornes arrivent au fournisseur dans l’intervalle `[0, 2]`. |
 | Mémoire | Avec le même cookie, envoyer deux tours en mode Session et vérifier que le second inclut le premier. Désactiver puis réactiver Session. Vérifier que le mode désactivé omet l’historique et que le mode réactivé le réutilise. Appeler l’effacement, vérifier le `204`, puis vérifier que le tour suivant repart d’un contexte vide. |
 | Mise en page de `/test_ai` | Vérifier la grande colonne Conversation à gauche et la colonne Réglages à droite sur grand écran. À 375 px, vérifier l’ordre Conversation puis Réglages et l’absence de défilement horizontal. Vérifier que la page utilise le thème commun et que le contenu généré est également dépourvu de classes du pupitre. |
-| Démo `/ai_hal` | Vérifier l’en-tête HAL 9000, la présence de l’œil dans son état initial et les quatre chronomètres à zéro. Vérifier la présence du sélecteur natif et de ses flèches dans l’en-tête, puis l’accès au terminal sur petit écran. |
+| Accueil HAL `/` | Vérifier l’en-tête HAL 9000, la présence de l’œil dans son état initial et les quatre chronomètres à zéro. Vérifier la présence du sélecteur natif et de ses flèches dans l’en-tête, puis l’accès au terminal sur petit écran. |
 | Interface IA | Utiliser les boutons et le curseur au clavier. Vérifier que le transcript, les états et la télémétrie suivent le flux, puis que le focus revient dans la zone de saisie. Vérifier qu’`Effacer` vide le transcript et réinitialise la télémétrie tout en conservant les réglages. |
 | Erreurs et annulation | Simuler une exception fournisseur, une réponse HTTP en erreur et une interruption du flux. Vérifier le rendu correspondant et l’état du bouton `Envoyer`. Effacer pendant un flux et vérifier la remise à zéro de l’affichage. |
 
-Les tests de référence utilisent PHPUnit pour les routes et le contrat IA, Behat pour le site et son style, et Playwright avec axe-core pour les parcours navigateur. Le smoke test versionné applique axe sur l’accueil, ouvre les quatre démos et vérifie l’envoi, la télémétrie et l’effacement sur `/test_ai` avec le double de test. [Tests fonctionnels](../../tests/Controller/) · [Agent simulé](../../tests/Mock/StreamingAgent.php) · [Scénarios Behat](../../features/) · [Smoke test](../../tests/browser/smoke.js)
+Les tests de référence utilisent PHPUnit pour les routes et le contrat IA, Behat pour le site et son style, et Playwright avec axe-core pour les parcours navigateur. Le smoke test versionné applique axe sur l’accueil HAL, ouvre les trois autres démos et vérifie l’envoi, la télémétrie et l’effacement sur `/test_ai`, ainsi que la génération et le changement de langue sur HAL à `/`, avec le double de test. [Tests fonctionnels](../../tests/Controller/) · [Agent simulé](../../tests/Mock/StreamingAgent.php) · [Scénarios Behat](../../features/) · [Smoke test](../../tests/browser/smoke.js)
 
 Le harnais s’exécute dans `php85`. Le mode `bin/verify --fast` lance aussi Biome, PHP CS Fixer, PHPStan, Rector et Behat. Les scénarios Behat de site vérifient le CSS compilé. Générer ce build avec `yarn build` s’il manque ou si Reprise pointe vers le serveur Vite. Le harnais complet détecte PostgreSQL et valide le schéma lorsque la base est joignable. `--with-db` exige cette validation. `--skip-db` rétablit le comportement par défaut, qui garde la détection active en mode complet. [Consignes du dépôt](../../AGENTS.md) · [Harnais](../../bin/verify) · [Contexte Behat](../../tests/Behat/Context/SiteContext.php)
 
@@ -233,12 +224,12 @@ Le harnais s’exécute dans `php85`. Le mode `bin/verify --fast` lance aussi Bi
 
 | Sujet | Référence et conséquence |
 | --- | --- |
-| Locale | La spécification, la configuration Symfony et les consignes du dépôt utilisent `fr_CH`. Le gabarit commun convertit cette locale en `fr-CH` pour le document HTML. |
+| Locale | La configuration Symfony utilise `fr_CH`. Les consoles utilisent leur langue active pour la requête et le HTML ; ce comportement s’applique désormais à l’accueil HAL, avec `fr` comme repli. |
 | Clé OpenRouter | `config/packages/ai.yaml` lit `OPENROUTER_KEY`. L'ancien fichier `.env` déclarait `OPENROUTER_API_KEY` : le nom a été corrigé dans `.env.example` et le mode d'emploi de déploiement (tableau des variables Render). Pour les appels réels, fournir `OPENROUTER_KEY` dans l'environnement serveur ou dans `.env.local`. |
 | Fichier `.env` | `.env` était versionné avec des valeurs par défaut non secrètes ; il a été retiré du suivi Git et exclu du contexte Docker. `.env.example` le remplace comme documentation et `.env.dist` (non sensible) sert de repli dans l'image, car Dotenv charge `.env.dist` quand `.env` est absent. Les valeurs par défaut de développement et de test, non sensibles, sont relocataires dans `.env.dev` et `.env.test` (versionnés) : un clone frais fonctionne sans créer de `.env` local. Les secrets (clés d'API) vivent dans `.env.local` (non versionné), que Dotenv ignore en environnement de test pour garantir des résultats reproductibles. |
 | Clés KiloCode et OpenCode | Les plateformes lisent les variables `KILOCODE_KEY` et `OPENCODE_KEY`. Chaque catalogue utilise un repli vide si sa variable est absente. Fournir la clé du fournisseur dans l’environnement serveur ou dans `.env.local` pour proposer et appeler ses modèles. |
 | Rôle Poète | La documentation de la démo décrit des rimes et alexandrins. Le catalogue demande de s’exprimer uniquement en vers. |
-| Fin anormale du flux | Sur `/ai_hal`, la réception de `done` ou une annulation explicite figent les chronomètres. Les chemins d’erreur réseau et de fermeture sans `done` peuvent laisser les compteurs défiler. Pour la réécriture, décider si ces chemins doivent figer les temps et signaler explicitement l’interruption. |
+| Fin anormale du flux | Sur `/`, la réception de `done` ou une annulation explicite figent les chronomètres. Les chemins d’erreur réseau et de fermeture sans `done` peuvent laisser les compteurs défiler. Pour la réécriture, décider si ces chemins doivent figer les temps et signaler explicitement l’interruption. |
 | Effacement et requêtes simultanées | L’interface lance l’effacement en arrière-plan et autorise un nouvel envoi aussitôt. Le résultat d’un effacement concurrent avec une génération ou avec un autre onglet reste à définir et à vérifier si ce cas doit offrir une garantie. |
 | Validation aux frontières | Fixer, si nécessaire, le comportement attendu pour les demandes vides envoyées directement à l’API, les limites d’historique et le rendu des liens et images provenant du Markdown du modèle. Le code de référence échappe le HTML brut et ne définit pas de politique applicative dédiée pour les URL Markdown. |
 | Accessibilité des annonces IA | Les deux consoles présentent `#ai-status` avec `role="status"` pour annoncer les changements d’état. Sur `/test_ai`, la télémétrie est exposée comme liste de définitions dans les réglages. L’extension du contrôle axe aux deux consoles reste à faire. |

@@ -24,7 +24,7 @@ final class SiteContext implements Context
     {
         $this->client = new KernelBrowser(new Kernel('test', true));
         $this->client->catchExceptions(false);
-        $this->client->request('GET', '/');
+        $this->client->request('GET', '/', server: ['HTTP_ACCEPT_LANGUAGE' => 'fr-CH']);
         $this->crawler = $this->client->getCrawler();
     }
 

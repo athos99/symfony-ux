@@ -24,7 +24,7 @@
     <div
         id="ai-console"
         class="hal-console"
-        data-controller="test-ai"
+        data-controller="test-ai help"
         data-action="turbo:before-morph-element->test-ai#rememberControls:self turbo:morph-element->test-ai#restoreControls:self"
         data-test-ai-stream-url-value="{{ path('app_test_ai_stream') }}"
         data-test-ai-session-url-value="{{ path('app_test_ai_session_clear') }}"
@@ -40,6 +40,10 @@
                     <h1 class="hal-header__title">HAL <span>9000</span></h1>
                 </div>
                 <p class="hal-header__sub">{{ 'ai_hal.subtitle'|trans({}, 'messages', locale) }}</p>
+                <div class="hal-header__actions">
+                    <a class="hal-agent hal-header__classic" href="{{ path('app_test_ai') }}">classic</a>
+                    <button type="button" class="hal-agent" data-action="click->help#toggle">{{ 'button.help'|trans({}, 'messages', locale) }}</button>
+                </div>
                 <div
                     class="hal-header__meta hal-model-picker hal-caution__item hal-caution__item--model"
                     role="group"
@@ -243,6 +247,7 @@
                                 class="hal-agent"
                                 data-test-ai-target="agent"
                                 data-agent-id="{{ agent.id }}"
+                                data-tooltip-content="{{ agent.prompt|e }}"
                                 data-action="click->test-ai#selectAgent"
                                 aria-pressed="false"
                             >{{ agent.name }}</button>
@@ -363,5 +368,11 @@
                 <span class="hal-footer__item hal-footer__item--right">EST. 1968 · 9000 SERIES</span>
             </footer>
         </div>
+
+        <dialog data-help-target="dialog" class="help-dialog help-dialog--hal">
+            <h3>{{ 'help.ai_hal.title'|trans({}, 'messages', locale) }}</h3>
+            {{ 'help.ai_hal.text'|trans({}, 'messages', locale)|raw }}
+            <button type="button" class="hal-btn hal-btn--primary" data-action="click->help#close">{{ 'close'|trans({}, 'messages', locale) }}</button>
+        </dialog>
     </div>
 {% endblock %}

@@ -22,7 +22,7 @@ Reprends cette forme pour les commandes ci-dessous. Installe les dépendances ve
 | Sujet | Fichiers de référence |
 | --- | --- |
 | Contrat commun | Site « symfony base », locale `fr_CH` et HTML `fr-CH`, favicon `public/favicon.png`, fond beige très clair, mise en page responsive et port 80 en déploiement. Voir `config/packages/translation.yaml`, `templates/base.html.twig` et les spécifications. |
-| Pages publiques | `/`, `/test_stimulus`, `/test_tailwind` et `/test_ai`. Routes par attributs dans `src/Controller/`, vues dans `templates/`, tests fonctionnels dans `tests/Controller/`. Composer associe `App\` à `src/` et `App\Tests\` à `tests/`. |
+| Pages publiques | `/` et `/test_ai`. Routes par attributs dans `src/Controller/`, vues dans `templates/`, tests fonctionnels dans `tests/Controller/`. Composer associe `App\` à `src/` et `App\Tests\` à `tests/`. |
 | Frontend | Entrée `assets/app.js`, contrôleurs dans `assets/controllers/`, Turbo dans `assets/controllers.json`. Reprise et Tailwind passent par `vite.config.js`. Tailwind CSS v4 détecte les sources automatiquement. Configure DaisyUI v5 et le thème `atelier` dans `assets/styles/app.css` avec `@import` et `@plugin`. |
 | Console IA | `src/Controller/TestAiController.php`, `src/Agent.php`, `templates/test_ai/`, `assets/controllers/test-ai_controller.js`, `assets/styles/test-ai.css`. Le flux SSE envoie le texte cumulé via Turbo, puis `usage` et `done`. La mémoire optionnelle utilise la session Symfony. En `test`, `config/services_test.yaml` injecte le double déterministe `tests/Mock/StreamingAgent.php`. En usage réel, Symfony lit `OPENROUTER_KEY`. |
 | Configuration et données | `config/packages/` et `config/services*.yaml`. PostgreSQL via `DATABASE_URL`, base de test suffixée par `_test` et, le cas échéant, `TEST_TOKEN`. Entités dans `src/Entity/`, dépôts dans `src/Repository/`, migrations dans `migrations/`. |
@@ -82,10 +82,10 @@ docker exec php85 bash -c "cd /var/www/symfony-ux && php bin/phpunit --filter=Ma
 
 ## Structure
 
-- `src/Controller/` — contrôleurs (ex. `HomeController`)
+- `src/Controller/` — contrôleurs (dont `TestAiController`, qui sert l’accueil HAL sur `/`)
 - `src/Entity/`, `src/Repository/` — Doctrine (actuellement vides)
 - `src/Kernel.php`
-- `templates/` — vues Twig (`base.html.twig`, `home/index.html.twig`)
+- `templates/` — vues Twig (`base.html.twig`, `ai_hal/index.html.twig`)
 - `assets/` — `app.js`, `controllers/`, `controllers.json`, `styles/app.css`
 - `vite.config.js`, `package.json`, `yarn.lock` — configuration et dépendances front-end
 - `public/build/` — sortie compilée Vite / Symfony Reprise (générée, non versionnée)

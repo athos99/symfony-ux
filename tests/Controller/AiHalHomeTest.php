@@ -6,7 +6,7 @@ namespace App\Tests\Controller;
 
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
-final class HomeControllerTest extends WebTestCase
+final class AiHalHomeTest extends WebTestCase
 {
     public function testHomePageIsSuccessful(): void
     {
@@ -14,8 +14,17 @@ final class HomeControllerTest extends WebTestCase
         $client->request('GET', '/');
 
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Test Stimulus');
-        self::assertSelectorTextContains('body', 'Test Tailwind');
+        self::assertSelectorTextContains('h1', 'HAL 9000');
+        self::assertSame('app_ai_hal', $client->getRequest()->attributes->get('_route'));
+        self::assertSelectorExists('.hal-language-picker a[href="?lang=en"]');
+        self::assertSelectorTextSame('header a.hal-agent.hal-header__classic[href="/test_ai"]', 'classic');
+    }
+
+    public function testFormerHalUrlIsNotFound(): void
+    {
+        self::createClient()->request('GET', '/ai_hal');
+
+        self::assertResponseStatusCodeSame(404);
     }
 
     public function testHomePageContainsSiteNameInTitle(): void
@@ -34,12 +43,13 @@ final class HomeControllerTest extends WebTestCase
         self::assertSelectorExists('link[rel="icon"]');
     }
 
-    public function testDefaultLocaleIsFrenchSwitzerland(): void
+    public function testHomePageUsesTheConsoleLanguage(): void
     {
         $client = self::createClient();
-        $client->request('GET', '/');
+        $client->request('GET', '/', server: ['HTTP_ACCEPT_LANGUAGE' => 'fr-CH']);
 
         $locale = $client->getRequest()->getLocale();
-        self::assertSame('fr_CH', $locale);
+        self::assertSame('fr', $locale);
+        self::assertSelectorExists('html[lang="fr"]');
     }
 }

@@ -18,9 +18,9 @@ Fonctionnalité: Conformité du site
     Soit je suis sur la page d'accueil du site
     Alors le favicon du site devrait être identique à "public/favicon.png"
 
-  Scénario: La locale par défaut du site est fr_CH
+  Scénario: La console d'accueil utilise le français du navigateur
     Soit je suis sur la page d'accueil du site
-    Alors la locale de la page devrait être "fr_CH"
+    Alors la locale de la page devrait être "fr"
 
   Scénario: Les feuilles de style utilisent Tailwind CSS
     Soit je suis sur la page d'accueil du site

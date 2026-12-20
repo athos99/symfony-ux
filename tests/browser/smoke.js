@@ -100,10 +100,7 @@ try {
         `La page d'accueil doit répondre 200 (${baseUrl}).`,
     );
     await assert.doesNotReject(() =>
-        page.getByRole('link', { name: 'Test Stimulus' }).waitFor(),
-    );
-    await assert.doesNotReject(() =>
-        page.getByRole('link', { name: 'Test Tailwind & DaisyUI' }).waitFor(),
+        page.getByRole('heading', { name: 'HAL 9000' }).waitFor(),
     );
     assert.match(
         await page.title(),
@@ -116,58 +113,71 @@ try {
         'La page doit déclarer un favicon (link[rel="icon"]).',
     );
 
-    for (const path of ['test_stimulus', 'test_tailwind', 'ai_hal']) {
-        const routeResponse = await page.goto(new URL(path, baseUrl).href, {
-            waitUntil: 'networkidle',
-        });
+    for (const width of [1120, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        const headerLayout = await page
+            .locator('.hal-header')
+            .evaluate((header) => {
+                const boxes = [...header.children].map((child) =>
+                    child.getBoundingClientRect(),
+                );
+                const subtitle = header.querySelector('.hal-header__sub');
 
+                return {
+                    sharedRow:
+                        Math.max(...boxes.map((box) => box.top)) <
+                        Math.min(...boxes.map((box) => box.bottom)),
+                    subtitleHeight: subtitle.getBoundingClientRect().height,
+                    lineHeight: Number.parseFloat(
+                        getComputedStyle(subtitle).lineHeight,
+                    ),
+                    fits: header.scrollWidth <= header.clientWidth,
+                };
+            });
         assert.equal(
-            routeResponse?.status(),
-            200,
-            `La route /${path} doit répondre 200.`,
-        );
-        assert.equal(
-            await page.locator('body').isVisible(),
+            headerLayout.sharedRow,
             true,
-            `Le contenu de /${path} doit être visible.`,
+            `En-tête sur une rangée à ${width}px.`,
         );
-        assert.match(
-            await page.title(),
-            /symfony base/,
-            `Le titre de /${path} doit contenir « symfony base ».`,
+        assert.equal(headerLayout.fits, true);
+        assert.ok(
+            headerLayout.subtitleHeight <= headerLayout.lineHeight * 2 + 1,
         );
     }
-
-    // Comportement Stimulus : la sortie doit se remplir progressivement.
-    await page.goto(new URL('test_stimulus', baseUrl).href, {
-        waitUntil: 'networkidle',
-    });
-    const output = page.locator('[data-stimulus-target="output"]');
-    await page.waitForFunction(
-        () =>
-            (document.querySelector('[data-stimulus-target="output"]')
-                ?.textContent?.length ?? 0) > 0,
-        { timeout: 5000 },
+    await page.setViewportSize({ width: 375, height: 812 });
+    assert.equal(
+        await page
+            .locator('header')
+            .getByRole('link', { name: 'classic', exact: true })
+            .isVisible(),
+        true,
     );
-    assert.ok(
-        (await output.textContent())?.length > 0,
-        'Le contrôleur Stimulus doit animer la sortie (text non vide).',
+    assert.equal(
+        await page
+            .locator('.hal-header')
+            .evaluate((header) => header.scrollWidth <= header.clientWidth),
+        true,
     );
+    await page.setViewportSize({ width: 1280, height: 720 });
 
     // Navigation Turbo : le clic sur un lien doit changer l'URL sans rechargement complet.
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     await Promise.all([
-        page.waitForURL('**/test_stimulus', { timeout: 5000 }),
-        page.getByRole('link', { name: 'Test Stimulus' }).click(),
+        page.waitForURL(new URL('?lang=fr', baseUrl).href, { timeout: 5000 }),
+        page.getByRole('link', { name: 'Français' }).click(),
     ]);
     assert.ok(
-        page.url().endsWith('/test_stimulus'),
-        `La navigation Turbo doit atteindre /test_stimulus (URL courante : ${page.url()}).`,
+        page.url() === new URL('?lang=fr', baseUrl).href,
+        `La navigation Turbo doit changer la langue de HAL à la racine (URL courante : ${page.url()}).`,
     );
 
-    await page.goto(new URL('test_ai', baseUrl).href, {
-        waitUntil: 'networkidle',
-    });
+    await Promise.all([
+        page.waitForURL(new URL('test_ai', baseUrl).href, { timeout: 5000 }),
+        page
+            .locator('header')
+            .getByRole('link', { name: 'classic', exact: true })
+            .click(),
+    ]);
     assert.equal(
         await page
             .locator('meta[name="turbo-cache-control"]')
@@ -461,7 +471,7 @@ try {
     assert.equal(await model.inputValue(), 'demo/vega:free');
     assert.equal(await temperatureValue.textContent(), '0.8');
 
-    await page.goto(new URL('ai_hal', baseUrl).href, {
+    await page.goto(baseUrl, {
         waitUntil: 'networkidle',
     });
     const halLanguages = page.locator('.hal-language-picker');
@@ -509,7 +519,9 @@ try {
     const halEnglish = halLanguages.getByRole('link', { name: 'English' });
     try {
         await halEnglish.click();
-        await page.waitForURL('**/ai_hal?lang=en', { timeout: 5000 });
+        await page.waitForURL(new URL('?lang=en', baseUrl).href, {
+            timeout: 5000,
+        });
         await halLanguages
             .locator('a[hreflang="en"][aria-current="true"]')
             .waitFor();
@@ -553,7 +565,14 @@ try {
     assert.equal(await answers.count(), 0);
 
     // Accessibilité : aucune violation axe bloquante (critical/serious).
-    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await Promise.all([
+        page.waitForURL(baseUrl, { timeout: 5000 }),
+        page
+            .locator('#ai-language-picker + a.btn[href="/"]')
+            .getByRole('link', { name: 'HAL', exact: true })
+            .click(),
+    ]);
+    await page.getByRole('heading', { name: 'HAL 9000' }).waitFor();
     const axeResults = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
         .analyze();
@@ -571,6 +590,60 @@ try {
             .map((violation) => violation.id)
             .join(', ')}`,
     );
+
+    // Popup d’aide : fermeture à Échap et retour du focus sur le bouton,
+    // sur les deux consoles.
+    async function testHelpDialog(pageUrl, pageName) {
+        await page.goto(new URL(pageUrl, baseUrl).href, {
+            waitUntil: 'networkidle',
+        });
+        const helpButton = page
+            .locator('button[data-action="click->help#toggle"]')
+            .first();
+        await helpButton.waitFor({ state: 'visible' });
+        const dialog = page
+            .locator('dialog[data-help-target="dialog"]')
+            .first();
+        await dialog.waitFor({ state: 'attached' });
+
+        // Ouvrir la popup.
+        await helpButton.click();
+        await page.waitForFunction(
+            () =>
+                document.querySelector('dialog[data-help-target="dialog"]')
+                    ?.open === true,
+        );
+        assert.ok(
+            await dialog.isVisible(),
+            `${pageName}: le dialog d’aide est ouvert.`,
+        );
+
+        // Fermer à la touche Échap.
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(
+            () =>
+                document.querySelector('dialog[data-help-target="dialog"]')
+                    ?.open === false,
+        );
+        assert.ok(
+            !(await dialog.isVisible()),
+            `${pageName}: le dialog d’aide est fermé après Échap.`,
+        );
+
+        // Le focus revient sur le bouton Aide.
+        const focused = await page.evaluate(() =>
+            document.activeElement.matches(
+                'button[data-action="click->help#toggle"]',
+            ),
+        );
+        assert.ok(
+            focused,
+            `${pageName}: le focus est revenu sur le bouton Aide.`,
+        );
+    }
+
+    await testHelpDialog('test_ai', '/test_ai');
+    await testHelpDialog('/', 'HAL (/)');
 
     assert.deepEqual(
         pageErrors,

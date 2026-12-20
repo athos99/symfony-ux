@@ -291,6 +291,136 @@
         color: var(--color-error);
         font-size: 0.8rem;
     }
+
+    /* Champs de formulaire : bordure subtile du thème atelier, sans le noir
+       par défaut de DaisyUI quand ils ne sont pas sélectionnés. DaisyUI
+       écrase ses propres règles après @layer components, d'où l'!important. */
+    .input,
+    .textarea {
+        border: 1px solid var(--color-base-content) !important;
+    }
+
+    .input:focus-visible,
+    .textarea:focus-visible {
+        border-color: var(--color-primary) !important;
+    }
+
+    /* Popup d’aide (élément <dialog> natif) */
+    dialog.help-dialog {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        border: 1px solid var(--color-base-300);
+        border-radius: 0.55rem;
+        background: var(--color-base-100);
+        color: var(--color-base-content);
+        padding: 1.5rem;
+        max-width: 48rem;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow: var(--shadow-raised);
+    }
+
+    dialog.help-dialog::backdrop {
+        background: rgb(57 51 47 / 40%);
+    }
+
+    dialog.help-dialog h3 {
+        margin-top: 0;
+        font-family: var(--font-display);
+        color: var(--color-charcoal);
+    }
+
+    dialog.help-dialog p {
+        margin: 0 0 1rem;
+        line-height: 1.6;
+    }
+
+    dialog.help-dialog ul {
+        margin: 0 0 1rem 1.2rem;
+        padding: 0;
+        line-height: 1.6;
+    }
+
+    dialog.help-dialog li {
+        margin-bottom: 0.4rem;
+    }
+
+    dialog.help-dialog .btn {
+        margin-top: 1rem;
+    }
+
+    /* Variante HAL : couleurs du pupitre (fond sombre, texte vert) */
+    dialog.help-dialog--hal {
+        background: var(--hal-screen);
+        color: var(--hal-green);
+        border: 1px solid var(--hal-line-strong);
+        box-shadow:
+            0 0 0 4px #c3ccd1,
+            0 0 0 5px #1b242973,
+            0 8px 18px #1b242947;
+    }
+
+    dialog.help-dialog--hal::backdrop {
+        background: rgb(27 33 36 / 60%);
+    }
+
+    dialog.help-dialog--hal h3 {
+        color: var(--hal-green);
+        text-shadow: 0 0 6px #7dffb080;
+    }
+
+    dialog.help-dialog--hal p,
+    dialog.help-dialog--hal ul,
+    dialog.help-dialog--hal li {
+        color: var(--hal-green);
+    }
+
+    dialog.help-dialog--hal a {
+        color: var(--hal-green);
+        text-shadow: 0 0 6px #7dffb080;
+    }
+
+    /* Boutons « classic » et « Aide » empilés verticalement dans l’en-tête HAL */
+    .hal-header__actions {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    .hal-header__actions .hal-agent {
+        width: 100%;
+        min-height: 2rem;
+        padding: 0.25rem 0.5rem;
+        text-align: center;
+    }
+
+    /* Infobulles des agents (remplace l'attribut title natif) — fond noir opaque, texte vert */
+    .agent-tooltip {
+        position: absolute;
+        background: #000000;
+        color: #7dffb0;
+        border: 1px solid var(--hal-line-strong);
+        border-radius: 0.35rem;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.875rem;
+        line-height: 1.5;
+        max-width: 32rem;
+        white-space: pre-wrap;
+        z-index: 50;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+        box-shadow:
+            0 0 0 4px #c3ccd1,
+            0 0 0 5px #1b242973,
+            0 8px 18px #1b242947;
+    }
+
+    .agent-tooltip[data-visible] {
+        opacity: 1;
+    }
 }
 
 @layer utilities {

@@ -12,4 +12,4 @@ La page `/test_ai` reprend les boutons, la zone de saisie, la liste de modèles 
 
 ## Démo HAL
 
-La page `/ai_hal` utilise le décor de pupitre HAL 9000 de `assets/styles/ai_hal.css`. Sous 900 px, le pupitre, les commandes et le terminal s’empilent dans cet ordre. De 900 à 1119 px, le pupitre occupe la colonne gauche et les commandes se placent au-dessus du terminal à droite. À partir de 1120 px, le pupitre, le terminal et les commandes occupent chacun une colonne. Les animations CSS tiennent compte de la préférence de mouvement réduit. [Gabarit](../../templates/ai_hal/index.html.twig) · [Styles HAL](../../assets/styles/ai_hal.css)
+L’accueil `/` utilise le décor de pupitre HAL 9000 de `assets/styles/ai_hal.css`. Sous 900 px, le pupitre, les commandes et le terminal s’empilent dans cet ordre. De 900 à 1119 px, le pupitre occupe la colonne gauche et les commandes se placent au-dessus du terminal à droite. À partir de 1120 px, le pupitre, le terminal et les commandes occupent chacun une colonne. Les animations CSS tiennent compte de la préférence de mouvement réduit. [Gabarit](../../templates/ai_hal/index.html.twig) · [Styles HAL](../../assets/styles/ai_hal.css)

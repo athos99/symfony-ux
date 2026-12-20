@@ -9,5 +9,4 @@ Fonctionnalité: Page d'accueil
   Scénario: Affichage de la page d'accueil
     Soit je suis sur la page d'accueil du site
     Alors le code de statut de la réponse devrait être 200
-    Et le corps de la page devrait contenir "Test Stimulus"
-    Et le corps de la page devrait contenir "Test Tailwind"
+    Et le corps de la page devrait contenir "HAL 9000"

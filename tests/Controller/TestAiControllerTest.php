@@ -48,17 +48,76 @@ final class TestAiControllerTest extends WebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('title', 'Test IA');
         self::assertSelectorTextContains('title', 'symfony base');
+        self::assertSelectorTextSame('#ai-language-picker + a.btn[href="/"]', 'HAL');
+        self::assertSelectorExists('button[data-action="click->help#toggle"]');
+        self::assertSelectorExists('dialog[data-help-target="dialog"]');
     }
 
     public function testAiHalRendersTheChatConsole(): void
     {
-        self::createClient()->request('GET', '/ai_hal');
+        self::createClient()->request('GET', '/');
 
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('title', 'symfony base');
         self::assertSelectorTextContains('h1', 'HAL 9000');
         self::assertSelectorExists('textarea[data-test-ai-target="terminal"]');
         self::assertSelectorExists('#ai-model-select option[value="openrouter/auto"]');
+        self::assertSelectorExists('button[data-action="click->help#toggle"]');
+        self::assertSelectorExists('dialog[data-help-target="dialog"]');
+    }
+
+    public function testAgentButtonsExposeTheirPromptAsTooltip(): void
+    {
+        $locale = 'fr';
+
+        foreach (['/test_ai', '/'] as $path) {
+            $kernel = self::bootKernel(['environment' => 'test']);
+            $client = new KernelBrowser($kernel, []);
+            $client->request('GET', $path, [], [], ['HTTP_ACCEPT_LANGUAGE' => 'fr-CH']);
+
+            self::assertTrue($client->getResponse()->isSuccessful(), sprintf('La page %s doit répondre 200.', $path));
+
+            // Chaque bouton agent doit exposer son prompt dans data-tooltip-content
+            // (pas d'attribut title natif).
+            $buttons = $client->getCrawler()->filter('button[data-test-ai-target="agent"]');
+            self::assertCount(4, $buttons);
+
+            $buttons->each(static function (Crawler $node) use ($path): void {
+                self::assertNotEmpty(
+                    $node->attr('data-tooltip-content'),
+                    sprintf(
+                        'Le bouton agent "%s" sur %s doit exposer un tooltip.',
+                        $node->attr('data-agent-id'),
+                        $path,
+                    ),
+                );
+                self::assertNull(
+                    $node->attr('title'),
+                    sprintf(
+                        'Le bouton agent "%s" sur %s ne doit pas utiliser l\'attribut title natif.',
+                        $node->attr('data-agent-id'),
+                        $path,
+                    ),
+                );
+            });
+
+            // Le bouton « erudit » (courtisan) doit afficher sa description complète.
+            $eruditButton = $client->getCrawler()->filter(
+                'button[data-test-ai-target="agent"][data-agent-id="erudit"]',
+            );
+            self::assertCount(1, $eruditButton);
+            $tooltip = $eruditButton->attr('data-tooltip-content') ?? '';
+            self::assertStringContainsString(
+                'courtisan',
+                $tooltip,
+                sprintf('Le tooltip de l\'agent erudit sur %s doit contenir sa description.', $path),
+            );
+            self::assertStringStartsWith(
+                'Tu es un courtisant',
+                $tooltip,
+                sprintf('Le tooltip de l\'agent erudit sur %s doit commencer par sa description.', $path),
+            );
+        }
     }
 
     #[\PHPUnit\Framework\Attributes\WithEnvironmentVariable('OPENROUTER_KEY', '')]
@@ -126,7 +185,7 @@ final class TestAiControllerTest extends WebTestCase
         $client = self::createClient();
         $client->request('GET', '/test_ai');
 
-        self::assertSelectorExists('main[data-controller="test-ai"]');
+        self::assertSelectorExists('main[data-controller~="test-ai"]');
         self::assertSelectorExists('textarea[data-test-ai-target="terminal"]');
         self::assertSelectorExists('button[data-test-ai-target="submit"]');
         self::assertSelectorExists('#ai-output');
@@ -147,7 +206,7 @@ final class TestAiControllerTest extends WebTestCase
     {
         self::createClient()->request('GET', '/test_ai');
 
-        self::assertSelectorTextSame('h1', 'Test IA');
+        self::assertSelectorNotExists('h1');
         self::assertSelectorNotExists('[class^="hal-"], [class*=" hal-"], [data-test-ai-target="eye"], [role="timer"]');
         self::assertSelectorTextSame('#ai-status[role="status"]', 'En attente');
     }
@@ -155,7 +214,7 @@ final class TestAiControllerTest extends WebTestCase
     public function testHalPageRendersTheReactiveEye(): void
     {
         $client = self::createClient();
-        $client->request('GET', '/ai_hal');
+        $client->request('GET', '/');
 
         // La console HAL 9000 et son œil réactif (état initial « idle »).
         self::assertSelectorExists('.hal-console');
@@ -561,10 +620,10 @@ final class TestAiControllerTest extends WebTestCase
         $languages = [
             ['fr', '/test_ai', 'Poète', 'Tu es un poète. Tu t’exprimes uniquement par des vers'],
             ['en', '/test_ai', 'Poet', 'You are a poet. You express yourself only in verse.'],
-            ['de', '/ai_hal', 'Dichter', 'Sie sind ein Dichter. Sie drücken sich nur in Versen aus.'],
-            ['es', '/ai_hal', 'Poeta', 'Eres un poeta. Te expresas únicamente en verso.'],
+            ['de', '/', 'Dichter', 'Sie sind ein Dichter. Sie drücken sich nur in Versen aus.'],
+            ['es', '/', 'Poeta', 'Eres un poeta. Te expresas únicamente en verso.'],
             ['pt', '/test_ai', 'Poeta', 'Você é um poeta. Expressa-se apenas em verso.'],
-            ['zh', '/ai_hal', '诗人', '你是一位诗人。你只用诗来表达。'],
+            ['zh', '/', '诗人', '你是一位诗人。你只用诗来表达。'],
         ];
 
         foreach ($languages as [$locale, $page, $name, $prompt]) {
@@ -689,7 +748,7 @@ final class TestAiControllerTest extends WebTestCase
     public function testHalPageRendersFourChronometersInitialisedToZero(): void
     {
         $client = self::createClient();
-        $client->request('GET', '/ai_hal');
+        $client->request('GET', '/');
 
         // Quatre chronomètres 7 segments dans le pupitre de gauche,
         // initialement à zéro (HH:MM:SS.CC).
@@ -1038,12 +1097,12 @@ final class TestAiControllerTest extends WebTestCase
             'zh' => ['cn', '中文'],
         ];
 
-        foreach (['/test_ai' => '#ai-language-picker', '/ai_hal' => '.hal-language-picker'] as $page => $picker) {
+        foreach (['/test_ai' => '#ai-language-picker', '/' => '.hal-language-picker'] as $page => $picker) {
             $client->request('GET', $page);
 
             self::assertResponseIsSuccessful();
             self::assertSelectorExists('meta[name="turbo-refresh-method"][content="morph"]');
-            self::assertSelectorExists('#ai-console[data-controller="test-ai"]');
+            self::assertSelectorExists('#ai-console[data-controller~="test-ai"]');
             self::assertSelectorCount(6, $picker.' a[hreflang]');
             self::assertSelectorCount(1, $picker.' a[aria-current="true"]');
             self::assertSelectorExists($picker.' a[hreflang="fr"][aria-current="true"]');
@@ -1077,7 +1136,7 @@ final class TestAiControllerTest extends WebTestCase
         self::assertSelectorExists('#ai-language-picker a[hreflang="en"][aria-current="true"]');
         self::assertSelectorTextContains('title', 'AI Test');
 
-        $client->request('GET', '/ai_hal');
+        $client->request('GET', '/');
 
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('html[lang="en"]');

@@ -97,7 +97,7 @@ final class TestAiController extends AbstractController
         return $this->renderTerminal('test_ai/index.html.twig', $locale, $openRouter, $kiloCode, $openCode, $qwen);
     }
 
-    #[Route('/ai_hal', name: 'app_ai_hal', methods: ['GET'])]
+    #[Route('/', name: 'app_ai_hal', methods: ['GET'])]
     public function ai_hal(Request $request, OpenRouterModelCatalog $openRouter, KiloCodeModelCatalog $kiloCode, OpenCodeModelCatalog $openCode, QwenModelCatalog $qwen): Response
     {
         $locale = $this->resolveLocale($request);
@@ -355,6 +355,7 @@ final class TestAiController extends AbstractController
             $agents[] = [
                 'id' => $agent->id,
                 'name' => $agent->name,
+                'prompt' => $agent->prompt,
             ];
         }
 

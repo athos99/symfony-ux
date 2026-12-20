@@ -165,7 +165,7 @@ Le groupe **Agents** du panneau de réglages propose quatre rôles.
 | --- | --- |
 | **Standard** | Réponses simples dans la langue active, vocabulaire courant et phrases simples. |
 | **Expert** | Arrogant, charabia technique, anglicismes, phrases creuses, se vante, râleur, ment et invente. |
-| **Érudit** | Érudit galant et distingué, politesse extrême, flatteur, écriture inclusive de politesse, vocabulaire recherché, prêt à mentir pour plaire. |
+| **Courtisan** | Courtisan galant, flatteur et distingué, politesse extrême, respectueux, écriture inclusive de politesse, vocabulaire recherché et mots rares, prêt à dire quelques mensonges sans en inventer, aime briller en société et approuve toujours son interlocuteur. |
 | **Poète** | S'exprime uniquement par des rimes et des alexandrins. |
 
 Fonctionnement :
@@ -215,7 +215,7 @@ Le bouton **Session**, dans le groupe **Options**, active la mémorisation des
 
 ## 5bis. Chronomètres (afficheurs 7 segments)
 
-Sur `/ai_hal`, le pupitre de gauche contient quatre chronomètres pilotés par
+Sur `/` (accueil HAL), le pupitre de gauche contient quatre chronomètres pilotés par
 Stimulus. Au chargement de la page, ils affichent `00:00:00.00`. Les segments SVG
 reprennent ensuite le format `HH:MM:SS.CC` (heure, minute, seconde, centième).
 
