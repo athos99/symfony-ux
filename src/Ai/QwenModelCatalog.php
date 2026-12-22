@@ -17,6 +17,15 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * `GET {base_url}/models` de chaque plateforme et conserve les modèles
  * texte. Les identifiants sont préfixés par `qwen36/` et `qwen38/`
  * pour éviter toute collision et router la demande vers la bonne plateforme.
+ *
+ * La prise en charge des outils est configurable par plateforme (clé
+ * `qwen36` ou `qwen38`) et par modèle (clé `<préfixe><identifiant>`, par
+ * exemple `qwen36/qwen3-32b`). À défaut de configuration, la capacité est
+ * déduite des métadonnées d'outils du modèle quand la plateforme les expose.
+ * Ces plateformes étant des serveurs d'inférence dédiés compatibles OpenAI
+ * (vLLM et LiteLLM) qui exécutent les appels de fonctions mais n'exposent
+ * aucune métadonnée d'outils dans leur réponse « /models », les modèles
+ * restent compatibles par défaut.
  */
 final class QwenModelCatalog
 {
@@ -29,6 +38,25 @@ final class QwenModelCatalog
     /** @var array<string, array{label: string, tools: bool}>|null */
     private ?array $choices = null;
 
+    /**
+     * Empreinte de la configuration des capacités d'outils, intégrée aux clés
+     * de cache : toute modification de la configuration rend les entrées
+     * existantes obsolètes (voir {@see self::toolsFingerprint()}).
+     */
+    private readonly string $toolsFingerprint;
+
+    /**
+     * @param array<string, bool> $toolsConfiguration Prise en charge des outils
+     *                                                par plateforme (clé
+     *                                                `qwen36` ou `qwen38`) et
+     *                                                par modèle (clé
+     *                                                `qwen36/<identifiant>`).
+     *                                                À défaut d'entrée, la
+     *                                                capacité est déduite des
+     *                                                métadonnées d'outils du
+     *                                                modèle, avec un repli sur
+     *                                                la compatibilité.
+     */
     public function __construct(
         private readonly HttpClientInterface $httpClient,
         private readonly CacheInterface $cache,
@@ -37,7 +65,22 @@ final class QwenModelCatalog
         private readonly string $qwen36BaseUrl,
         private readonly string $qwen38BaseUrl,
         private readonly LoggerInterface $logger,
+        private readonly array $toolsConfiguration = [],
     ) {
+        $this->toolsFingerprint = self::toolsFingerprint($this->toolsConfiguration);
+    }
+
+    /**
+     * Empreinte (SHA-256) de la configuration des capacités d'outils. Elle est
+     * intégrée aux clés de cache du catalogue : modifier la configuration
+     * invalide ainsi toutes les entrées produites avec la définition
+     * précédente, y compris celles portant `tools: false`.
+     *
+     * @param array<string, bool> $toolsConfiguration
+     */
+    public static function toolsFingerprint(array $toolsConfiguration): string
+    {
+        return hash('sha256', serialize($toolsConfiguration));
     }
 
     /**
@@ -65,10 +108,12 @@ final class QwenModelCatalog
             }
 
             // Les deux plateformes peuvent partager la même clé : la clé de cache
-            // distingue l'identifiant de plateforme, une empreinte du `baseUrl`
-            // et une empreinte de la clé API, afin que deux entrées Qwen ne
-            // s'écrasent pas. Ni le `baseUrl` ni la clé ne figurent en clair.
-            $cacheKey = 'qwen.models.'.rtrim($platform['prefix'], '/').'.'.hash('sha256', $platform['baseUrl']).'.'.hash('sha256', $platform['apiKey']);
+            // distingue l'identifiant de plateforme, une empreinte du `baseUrl`,
+            // une empreinte de la clé API et l'empreinte de la configuration des
+            // capacités d'outils, afin que deux entrées Qwen ne s'écrasent pas et
+            // qu'un changement de configuration invalide les entrées obsolètes.
+            // Ni le `baseUrl` ni la clé ne figurent en clair.
+            $cacheKey = 'qwen.models.'.rtrim($platform['prefix'], '/').'.'.hash('sha256', $platform['baseUrl']).'.'.hash('sha256', $platform['apiKey']).'.'.$this->toolsFingerprint;
 
             $choices = [...$choices, ...$this->cache->get($cacheKey, function (ItemInterface $item) use ($platform): array {
                 $item->expiresAfter(30);
@@ -132,6 +177,8 @@ final class QwenModelCatalog
      */
     private function textModels(array $data, string $prefix, string $labelPrefix): array
     {
+        $platformKey = rtrim($prefix, '/');
+
         $choices = [];
         foreach ($data as $record) {
             if (!\is_array($record)
@@ -145,10 +192,48 @@ final class QwenModelCatalog
             $label = \is_string($name) && '' !== trim($name) ? trim($name) : $id;
             $choices[$prefix.$id] = [
                 'label' => $labelPrefix.$label,
-                'tools' => false,
+                'tools' => $this->supportsTools($record, $platformKey, $prefix.$id),
             ];
         }
 
         return $choices;
+    }
+
+    /**
+     * Résout la prise en charge des outils d'un modèle : la configuration
+     * explicite prime (clé modèle `qwen36/<identifiant>`, puis clé plateforme
+     * `qwen36`), puis les métadonnées d'outils exposées par le fournisseur
+     * quand elles existent (`supported_parameters` contenant « tools » ou
+     * `capabilities.tools.supported`), avec repli sur la compatibilité.
+     *
+     * @param array<array-key, mixed> $record
+     */
+    private function supportsTools(array $record, string $platformKey, string $modelKey): bool
+    {
+        if (\array_key_exists($modelKey, $this->toolsConfiguration)) {
+            return $this->toolsConfiguration[$modelKey];
+        }
+
+        if (\array_key_exists($platformKey, $this->toolsConfiguration)) {
+            return $this->toolsConfiguration[$platformKey];
+        }
+
+        $supportedParameters = $record['supported_parameters'] ?? null;
+        if (\is_array($supportedParameters)) {
+            return \in_array('tools', $supportedParameters, true);
+        }
+
+        $capabilities = $record['capabilities'] ?? null;
+        if (\is_array($capabilities)) {
+            $tools = $capabilities['tools'] ?? null;
+            if (\is_array($tools)) {
+                $supported = $tools['supported'] ?? null;
+                if (\is_bool($supported)) {
+                    return $supported;
+                }
+            }
+        }
+
+        return true;
     }
 }

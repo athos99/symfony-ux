@@ -116,7 +116,7 @@ final class ModelCatalogFilesystemCacheTest extends TestCase
         $choices = (new QwenModelCatalog($client, $this->adapter(), 'cle-partagee', 'cle-partagee', 'https://qwen36.example.test/v1', 'https://qwen38.example.test/v1', new NullLogger()))->choices();
 
         self::assertSame(
-            ['qwen36/alpha' => ['label' => 'Qwen36 · Alpha', 'tools' => false], 'qwen38/beta' => ['label' => 'Qwen38 · Beta', 'tools' => false]],
+            ['qwen36/alpha' => ['label' => 'Qwen36 · Alpha', 'tools' => true], 'qwen38/beta' => ['label' => 'Qwen38 · Beta', 'tools' => true]],
             $choices,
             'Les deux plateformes Qwen partageant la même clé ne s’écrasent pas dans le cache.',
         );
@@ -126,11 +126,11 @@ final class ModelCatalogFilesystemCacheTest extends TestCase
         sort($keys);
         self::assertSame(
             [
-                'qwen.models.qwen36.'.hash('sha256', 'https://qwen36.example.test/v1').'.'.hash('sha256', 'cle-partagee'),
-                'qwen.models.qwen38.'.hash('sha256', 'https://qwen38.example.test/v1').'.'.hash('sha256', 'cle-partagee'),
+                'qwen.models.qwen36.'.hash('sha256', 'https://qwen36.example.test/v1').'.'.hash('sha256', 'cle-partagee').'.'.QwenModelCatalog::toolsFingerprint([]),
+                'qwen.models.qwen38.'.hash('sha256', 'https://qwen38.example.test/v1').'.'.hash('sha256', 'cle-partagee').'.'.QwenModelCatalog::toolsFingerprint([]),
             ],
             $keys,
-            'Une entrée par plateforme, distinguée par le préfixe, le baseUrl et la clé.',
+            'Une entrée par plateforme, distinguée par le préfixe, le baseUrl, la clé et la configuration des capacités.',
         );
         foreach ($keys as $key) {
             self::assertStringNotContainsString('cle-partagee', $key, 'La clé API ne figure jamais en clair dans la clé de cache.');
@@ -145,10 +145,56 @@ final class ModelCatalogFilesystemCacheTest extends TestCase
         self::assertSame(0, $failing->getRequestsCount(), 'Les deux entrées Qwen sont relues depuis le cache du répertoire.');
     }
 
+    public function testFilesystemCacheEntriesAreInvalidatedWhenToolsConfigurationChanges(): void
+    {
+        $client = new MockHttpClient(static fn (string $method, string $url): MockResponse => new MockResponse(
+            str_contains($url, 'qwen36.example.test')
+                ? '{"data":[{"id":"alpha","name":"Alpha"}]}'
+                : '{"data":[{"id":"beta","name":"Beta"}]}'
+        ));
+        $enabled = ['qwen36' => true];
+        $first = $this->qwenCatalog($client, $enabled)->choices();
+        self::assertTrue($first['qwen36/alpha']['tools']);
+        self::assertSame(2, $client->getRequestsCount(), 'Les deux plateformes sont interrogées au premier chargement.');
+
+        $keysBefore = array_keys($this->readCacheEntries());
+        $expectedFingerprint = '.'.QwenModelCatalog::toolsFingerprint($enabled);
+        foreach ($keysBefore as $key) {
+            self::assertStringEndsWith($expectedFingerprint, $key, 'La clé de cache intègre l’empreinte de la configuration des capacités.');
+        }
+
+        // Le répertoire de cache est partagé mais la configuration change :
+        // les entrées produites avec l’ancienne définition sont ignorées.
+        $disabled = ['qwen36' => false];
+        $second = $this->qwenCatalog($client, $disabled)->choices();
+        self::assertFalse($second['qwen36/alpha']['tools'], 'La nouvelle configuration s’applique aux entrées rechargées.');
+        self::assertSame(4, $client->getRequestsCount(), 'Le changement de configuration des capacités interroge de nouveau les plateformes.');
+
+        $keysAfter = array_keys($this->readCacheEntries());
+        self::assertCount(4, $keysAfter, 'Les entrées des deux configurations coexistent sur disque, sans collision.');
+    }
+
     private function adapter(): ClockAwareFilesystemAdapter
     {
         // Même durée de vie par défaut que le pool `cache.app` en production.
         return new ClockAwareFilesystemAdapter($this->clock, $this->directory);
+    }
+
+    /**
+     * @param array<string, bool> $toolsConfiguration
+     */
+    private function qwenCatalog(MockHttpClient $client, array $toolsConfiguration): QwenModelCatalog
+    {
+        return new QwenModelCatalog(
+            $client,
+            $this->adapter(),
+            'cle-partagee',
+            'cle-partagee',
+            'https://qwen36.example.test/v1',
+            'https://qwen38.example.test/v1',
+            new NullLogger(),
+            $toolsConfiguration,
+        );
     }
 
     /**

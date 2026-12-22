@@ -7,6 +7,12 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # Prise en charge des outils par plateforme et par modèle pour les
+    # catalogues Qwen. Clés possibles : `qwen36`/`qwen38` (toute la
+    # plateforme) et `qwen36/<identifiant>` (modèle unique). À défaut
+    # d'entrée, la capacité est déduite des métadonnées d'outils du
+    # fournisseur, avec repli sur la compatibilité.
+    app.qwen.tools_configuration: []
 
 services:
     # default configuration for services in *this* file
@@ -37,6 +43,7 @@ services:
             $qwen38ApiKey: '%env(default::QWEN38_KEY)%'
             $qwen36BaseUrl: 'https://qwen36-35b-a3b-fp8-app-13331-ai-models-dev-01.apps.soca.lbdev.etat-ge.ch/v1'
             $qwen38BaseUrl: 'https://litellm-app-13331-litellm-dev-01.apps.soca.lbdev.etat-ge.ch/v1'
+            $toolsConfiguration: '%app.qwen.tools_configuration%'
 
     ai.platform.model_catalog.openrouter: '@App\Ai\OpenRouterModelCatalog'
 

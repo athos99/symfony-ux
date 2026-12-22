@@ -195,7 +195,7 @@ final class ModelCatalogCacheTest extends TestCase
         $choices = (new QwenModelCatalog($client, $cache, 'cle-partagee', 'cle-partagee', 'https://qwen36.example.test/v1', 'https://qwen38.example.test/v1', new NullLogger()))->choices();
 
         self::assertSame(
-            ['qwen36/alpha' => ['label' => 'Qwen36 · Alpha', 'tools' => false], 'qwen38/beta' => ['label' => 'Qwen38 · Beta', 'tools' => false]],
+            ['qwen36/alpha' => ['label' => 'Qwen36 · Alpha', 'tools' => true], 'qwen38/beta' => ['label' => 'Qwen38 · Beta', 'tools' => true]],
             $choices,
             'Les deux plateformes Qwen partageant la même clé ne s’écrasent pas dans le cache.',
         );
@@ -206,11 +206,90 @@ final class ModelCatalogCacheTest extends TestCase
         self::assertStringContainsString('qwen.models.qwen36.', $cache->queriedKeys[0]);
         self::assertStringContainsString('qwen.models.qwen38.', $cache->queriedKeys[1]);
 
+        $fingerprint = QwenModelCatalog::toolsFingerprint([]);
         foreach (['qwen36' => 'https://qwen36.example.test/v1', 'qwen38' => 'https://qwen38.example.test/v1'] as $platform => $baseUrl) {
             $key = $cache->queriedKeys['qwen36' === $platform ? 0 : 1];
             self::assertStringContainsString(\hash('sha256', $baseUrl), $key, sprintf('La clé de cache %s intègre le baseUrl de la plateforme.', $platform));
             self::assertStringNotContainsString('cle-partagee', $key, 'La clé API ne figure jamais en clair dans la clé de cache.');
+            self::assertStringEndsWith('.'.$fingerprint, $key, 'La clé de cache intègre l’empreinte de la configuration des capacités.');
         }
+    }
+
+    public function testQwenToolSupportIsConfigurablePerPlatformAndModel(): void
+    {
+        $client = new MockHttpClient(static fn (string $method, string $url): MockResponse => new MockResponse(
+            str_contains($url, 'qwen36.example.test')
+                ? '{"data":[{"id":"alpha","name":"Alpha"},{"id":"beta","name":"Beta"}]}'
+                : '{"data":[{"id":"gamma","name":"Gamma"}]}'
+        ));
+
+        $choices = (new QwenModelCatalog($client, new ArrayAdapter(), 'cle', 'cle', 'https://qwen36.example.test/v1', 'https://qwen38.example.test/v1', new NullLogger(), [
+            'qwen36' => false,
+            'qwen36/beta' => true,
+        ]))->choices();
+
+        self::assertFalse($choices['qwen36/alpha']['tools'], 'La clé plateforme désactive les outils pour tous ses modèles.');
+        self::assertTrue($choices['qwen36/beta']['tools'], 'La clé modèle prime sur la clé plateforme.');
+        self::assertTrue($choices['qwen38/gamma']['tools'], 'Sans entrée de configuration, la compatibilité des outils est conservée.');
+    }
+
+    public function testQwenToolSupportIsDetectedFromProviderMetadataWhenNoConfigurationExists(): void
+    {
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse(
+            '{"data":[
+                {"id":"openrouter-style","name":"Style OpenRouter","supported_parameters":["temperature","tools"]},
+                {"id":"without-tools","name":"Sans outils","supported_parameters":["temperature"]},
+                {"id":"opencode-style","name":"Style OpenCode","capabilities":{"tools":{"supported":true}}},
+                {"id":"opencode-disabled","name":"Outils désactivés","capabilities":{"tools":{"supported":false}}},
+                {"id":"bare","name":"Sans métadonnées"}
+            ]}'
+        ));
+
+        $choices = (new QwenModelCatalog($client, new ArrayAdapter(), 'cle', 'cle', 'https://qwen36.example.test/v1', 'https://qwen38.example.test/v1', new NullLogger()))->choices();
+
+        self::assertTrue($choices['qwen36/openrouter-style']['tools'], '« supported_parameters » listant « tools » active la capacité.');
+        self::assertFalse($choices['qwen36/without-tools']['tools'], 'Des métadonnées d’outils sans « tools » désactivent la capacité.');
+        self::assertTrue($choices['qwen36/opencode-style']['tools'], '« capabilities.tools.supported » à true active la capacité.');
+        self::assertFalse($choices['qwen36/opencode-disabled']['tools'], '« capabilities.tools.supported » à false désactive la capacité.');
+        self::assertTrue($choices['qwen36/bare']['tools'], 'Sans métadonnée d’outils, les modèles restent compatibles.');
+    }
+
+    public function testQwenCacheEntriesAreInvalidatedWhenToolsConfigurationChanges(): void
+    {
+        $client = new MockHttpClient(static fn (): MockResponse => new MockResponse('{"data":[{"id":"alpha","name":"Alpha"}]}'));
+        $cache = new ArrayAdapter();
+
+        $enabled = $this->qwenCatalog($client, $cache, ['qwen36' => true])->choices();
+        self::assertTrue($enabled['qwen36/alpha']['tools']);
+        self::assertSame(2, $client->getRequestsCount(), 'Les deux plateformes sont interrogées au premier chargement.');
+
+        // Le cache est partagé mais la configuration change : les entrées
+        // produites avec l’ancienne définition ne doivent pas être réutilisées.
+        $disabled = $this->qwenCatalog($client, $cache, ['qwen36' => false])->choices();
+        self::assertFalse($disabled['qwen36/alpha']['tools']);
+        self::assertSame(4, $client->getRequestsCount(), 'Le changement de configuration des capacités interroge de nouveau les plateformes.');
+
+        // L’entrée correspondant à la configuration d’origine reste disponible.
+        $restored = $this->qwenCatalog($client, $cache, ['qwen36' => true])->choices();
+        self::assertSame($enabled, $restored);
+        self::assertSame(4, $client->getRequestsCount(), 'L’entrée correspondant à la configuration d’origine est relue sans nouvel appel.');
+    }
+
+    /**
+     * @param array<string, bool> $toolsConfiguration
+     */
+    private function qwenCatalog(MockHttpClient $client, ArrayAdapter $cache, array $toolsConfiguration): QwenModelCatalog
+    {
+        return new QwenModelCatalog(
+            $client,
+            $cache,
+            'cle',
+            'cle',
+            'https://qwen36.example.test/v1',
+            'https://qwen38.example.test/v1',
+            new NullLogger(),
+            $toolsConfiguration,
+        );
     }
 
     /**

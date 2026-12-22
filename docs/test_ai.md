@@ -253,3 +253,124 @@ la page).
 - Le streaming nécessite un serveur qui ne bufferise pas la sortie (PHP-FPM,
   `symfony serve`, ou le serveur local de test). `flush()` est géré par
   `EventStreamResponse`.
+
+## 8. Prise en charge des outils des modèles Qwen (`app.qwen.tools_configuration`)
+
+Les plateformes Qwen36 et Qwen38 sont des serveurs d'inférence dédiés compatibles
+OpenAI (vLLM et LiteLLM) qui exécutent les appels de fonctions, mais leur réponse
+`GET /models` n'expose pas de capacités d'outils. Le catalogue
+`App\Ai\QwenModelCatalog` détermine donc, pour chaque modèle, s'il accepte les
+outils (`tools: true` ou `false`) : cette valeur alimente l'attribut `data-tools`
+des options du sélecteur de modèles, l'avertissement d'interface et la validation
+serveur à l'envoi (un modèle déclaré incompatible reçoit le `400`
+« Ce modèle ne prend pas en charge les outils. »).
+
+### Ordre de résolution
+
+Pour chaque modèle, la capacité est résolue dans cet ordre :
+
+1. **Configuration explicite** via le paramètre `app.qwen.tools_configuration` :
+   - **clé modèle** : `qwen36/<identifiant>` ou `qwen38/<identifiant>` — prime
+     sur tout le reste ; l'`<identifiant>` est celui renvoyé par `/models`, sans
+     le préfixe `qwen36/` ou `qwen38/` ;
+   - **clé plateforme** : `qwen36` ou `qwen38` — s'applique à tous les modèles de
+     la plateforme ;
+2. **Métadonnées d'outils du fournisseur** dans l'entrée du modèle renvoyée par
+   `GET /models` (formats acceptés ci-dessous) ;
+3. **Repli en compatibilité** (`true`) quand aucune métadonnée n'existe.
+
+C'est ce dernier repli qui conserve le comportement par défaut des deux
+plateformes : vLLM et LiteLLM n'exposant aucune métadonnée, tous les modèles
+`qwen36/` et `qwen38/` restent compatibles (comportement vérifié contre les
+plateformes réelles, `finish_reason: tool_calls`).
+
+### Formats de métadonnées acceptés
+
+| Métadonnée dans `/models` | Convention | Interprétation |
+| --- | --- | --- |
+| `supported_parameters` contenant `"tools"` | OpenRouter | Capacité activée si `"tools"` est listé, désactivée si le tableau existe sans cette entrée. |
+| `capabilities.tools.supported` (booléen) | OpenCode | La valeur `true` ou `false` est appliquée telle quelle. |
+| Aucune des deux | — | Repli en compatibilité (`true`). |
+
+Exemples d'enregistrements :
+
+```json
+{"id": "modele-a", "supported_parameters": ["tools", "temperature"]}
+{"id": "modele-b", "capabilities": {"tools": {"supported": false}}}
+```
+
+### Exemple de configuration
+
+Le paramètre se déclare dans `config/services.yaml` (défaut : tableau vide, donc
+métadonnées puis repli) :
+
+```yaml
+parameters:
+    app.qwen.tools_configuration:
+        # Tous les modèles Qwen36 exécutent les appels de fonctions.
+        qwen36: true
+        # Exception : ce modèle Qwen38 n'exécute pas les appels de fonctions,
+        # la clé modèle prime sur la clé plateforme.
+        qwen38/qwen3-8b: false
+```
+
+Règles :
+
+- seules des valeurs booléennes sont acceptées (`array<string, bool>`) ;
+- une clé modèle (`qwen36/<identifiant>`) prime sur la clé plateforme (`qwen36`) ;
+- toute entrée absente de la configuration suit l'ordre de résolution ci-dessus.
+
+### Effet sur le cache (empreinte)
+
+Les entrées du catalogue sont mises en cache sous la clé
+`qwen.models.<plateforme>.<empreinte du baseUrl>.<empreinte de la clé API>.<empreinte de la configuration des capacités>`,
+dans le pool `cache.app` — un `FilesystemAdapter`, en développement comme en
+production (l'`ArrayAdapter` n'est utilisé que par les tests). L'empreinte de la
+configuration est le SHA-256 de la configuration sérialisée
+(`hash('sha256', serialize(...))`, voir `QwenModelCatalog::toolsFingerprint()`).
+
+- **Modifier la configuration invalide immédiatement** les entrées existantes :
+  la clé change, les entrées produites avec la définition précédente ne sont plus
+  relues et les plateformes sont interrogées de nouveau à la prochaine ouverture
+  de la page. Aucune purge manuelle n'est nécessaire.
+- Les anciennes entrées peuvent subsister **indéfiniment** dans le pool
+  filesystem — une réponse valide est enregistrée sans date d'expiration et la
+  durée par défaut de `cache.app` est nulle — mais ne sont jamais relues :
+  l'empreinte les rend distinctes, sans collision avec les nouvelles.
+- **Revenir** à une définition antérieure restaure son entrée d'origine sans nouvel
+  appel réseau.
+
+### Note d'exploitation : conservation et invalidation
+
+Les entrées du catalogue — pour tous les fournisseurs — sont conservées **sans
+date d'expiration** : une réponse valide est enregistrée via
+`expiresAfter(null)` et la durée par défaut du pool `cache.app` est nulle, donc
+les entrées **persistent indéfiniment sur disque**, dans
+`var/cache/<env>/pools/app/`. Seules les réponses vides ou en échec (TTL de
+trente secondes) périssent d'elles-mêmes. Les fichiers sont rangés sous des
+répertoires hachés par l'adaptateur : les clés `qwen.models.*` ne sont pas
+identifiables par leur nom sur le disque.
+
+L'invalidation des clés `qwen.models.*` dépend de la nature du changement :
+
+- **Changement de `baseUrl`, de clé API ou de configuration d'outils** : aucune
+  action n'est requise pour la justesse. La clé de cache embarque une empreinte
+  SHA-256 du `baseUrl`, une empreinte SHA-256 de la clé API et l'empreinte de la
+  configuration d'outils : toute modification produit de nouvelles clés, les
+  entrées précédentes ne sont plus relues et les plateformes sont interrogées de
+  nouveau à la prochaine ouverture de la page. Les fichiers obsolètes restent
+  simplement sur disque et peuvent être supprimés (voir ci-dessous).
+- **Changement côté fournisseur** (modèle ajouté ou retiré, métadonnées
+  d'outils modifiées) : la clé ne change pas et l'entrée n'expire jamais —
+  l'invalidation **active** est nécessaire, sinon l'ancienne liste de modèles
+  est servie indéfiniment :
+  - `php bin/console cache:pool:clear cache.app` — vide le pool entier (les
+    autres catalogues sont aussi purgés et rechargés à la prochaine ouverture
+    d'une page) ;
+  - suppression ciblée d'une clé avec
+    `php bin/console cache:pool:delete cache.app "qwen.models.<plateforme>.<empreinte du baseUrl>.<empreinte de la clé API>.<empreinte de la configuration>"`
+    — la clé se reconstruit à partir des valeurs de `config/services.yaml`
+    (empreintes SHA-256 calculées sur les chaînes en clair, empreinte de la
+    configuration via `QwenModelCatalog::toolsFingerprint()`) ;
+  - purge physique des fichiers : `rm -rf var/cache/<env>/pools` (ou
+    `php bin/console cache:clear`, qui supprime tout le cache de l'environnement).

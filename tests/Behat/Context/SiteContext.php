@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Behat\Context;
 
+use App\Ai\QwenModelCatalog;
 use App\Kernel;
+use App\Tests\Mock\StreamingAgent;
 use Behat\Behat\Context\Context;
 use Behat\Hook\AfterScenario;
 use Behat\Step\Given;
 use Behat\Step\Then;
+use Behat\Step\When;
+use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
+use Symfony\Component\BrowserKit\Response as BrowserKitResponse;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\DomCrawler\Crawler;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpKernel\Kernel as HttpKernel;
 
 final class SiteContext implements Context
@@ -243,6 +251,117 @@ final class SiteContext implements Context
         }
     }
 
+    #[Given('la console IA dispose d\'un catalogue de modèles Qwen')]
+    public function laConsoleIADisposeDUnCatalogueDeModelesQwen(): void
+    {
+        $client = new KernelBrowser(new Kernel('test', true));
+        $client->catchExceptions(false);
+        $client->getKernel()->boot();
+        // Sans redémarrage entre deux requêtes, la surcharge du catalogue Qwen
+        // subsiste du GET de la page jusqu'au POST du flux SSE.
+        $client->disableReboot();
+
+        $client->getContainer()->set(QwenModelCatalog::class, new QwenModelCatalog(
+            new MockHttpClient([
+                new MockResponse((string) json_encode(['data' => [['id' => 'qwen36-35b', 'name' => 'Qwen36 35B']]], \JSON_THROW_ON_ERROR)),
+                new MockResponse((string) json_encode(['data' => []], \JSON_THROW_ON_ERROR)),
+            ]),
+            new ArrayAdapter(),
+            'cle-de-test-qwen36',
+            'cle-de-test-qwen38',
+            'https://qwen36.example.test/v1',
+            'https://qwen38.example.test/v1',
+            new NullLogger(),
+        ));
+
+        $this->client = $client;
+    }
+
+    #[When('j\'ouvre la console IA')]
+    public function jOuvreLaConsoleIa(): void
+    {
+        $this->clientRequis()->request('GET', '/test_ai', server: ['HTTP_ACCEPT_LANGUAGE' => 'fr-CH']);
+        $this->crawler = $this->clientRequis()->getCrawler();
+    }
+
+    #[Then('le modèle ":modele" y est proposé avec le support des outils')]
+    public function leModeleYEstProposeAvecLeSupportDesOutils(string $modele): void
+    {
+        $option = $this->crawler()->filter(sprintf('#ai-model-select option[value="%s"]', $modele));
+
+        if (0 === $option->count()) {
+            throw new \RuntimeException(sprintf('Le sélecteur de modèles ne propose pas "%s".', $modele));
+        }
+
+        if ('true' !== $option->first()->attr('data-tools')) {
+            throw new \RuntimeException(sprintf('Le modèle "%s" n\'est pas marqué comme compatible avec les outils.', $modele));
+        }
+    }
+
+    #[When('j\'envoie le message ":message" au modèle ":modele" avec l\'outil ":outil"')]
+    public function jEnvoieLeMessageAuModeleAvecLOutil(string $message, string $modele, string $outil): void
+    {
+        StreamingAgent::$lastAgentName = null;
+        StreamingAgent::$lastOptions = [];
+
+        $this->clientRequis()->request(
+            'POST',
+            '/test_ai/stream',
+            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => 'fr-CH'],
+            content: (string) json_encode(['message' => $message, 'model' => $modele, 'tools' => [$outil]], \JSON_THROW_ON_ERROR),
+        );
+    }
+
+    #[Then('la demande est acceptée sans erreur de support des outils')]
+    public function laDemandeEstAccepteeSansErreurDeSupportDesOutils(): void
+    {
+        // Le corps capturé du flux SSE est conservé par la réponse interne
+        // de BrowserKit (getContent() d'une StreamedResponse renverrait false).
+        $response = $this->client()?->getInternalResponse();
+
+        if (!$response instanceof BrowserKitResponse) {
+            throw new \RuntimeException('Aucune réponse n\'a été reçue du flux SSE.');
+        }
+
+        if (200 !== $response->getStatusCode()) {
+            throw new \RuntimeException(sprintf('Le code de statut est "%d", "200" attendu.', $response->getStatusCode()));
+        }
+
+        $type = $response->getHeader('content-type');
+        if (!\is_string($type) || !str_starts_with($type, 'text/event-stream')) {
+            throw new \RuntimeException(sprintf('Le type de contenu est "%s", "text/event-stream" attendu.', json_encode($type, \JSON_THROW_ON_ERROR)));
+        }
+
+        $body = $response->getContent();
+
+        if (str_contains($body, 'Ce modèle ne prend pas en charge les outils')) {
+            throw new \RuntimeException('Le serveur a rejeté les outils pour ce modèle.');
+        }
+
+        if (!str_contains($body, 'Bonjour, monde') || !str_contains($body, 'event: done')) {
+            throw new \RuntimeException('Le flux SSE ne contient pas la réponse simulée jusqu\'à l\'événement final.');
+        }
+    }
+
+    #[Then('les fonctions de l\'outil ":outil" sont transmises au modèle ":plateforme"')]
+    public function lesFonctionsDeLOutilSontTransmisesAuModele(string $outil, string $plateforme): void
+    {
+        $attendu = match ($outil) {
+            'wikipedia' => ['wikipedia_search', 'wikipedia_article'],
+            'web_page' => ['scraper'],
+            default => throw new \RuntimeException(sprintf('Outil inconnu : "%s".', $outil)),
+        };
+
+        if ($plateforme !== StreamingAgent::lastAgentName()) {
+            throw new \RuntimeException(sprintf('La demande a été traitée par "%s", "%s" attendu.', var_export(StreamingAgent::lastAgentName(), true), $plateforme));
+        }
+
+        $transmises = StreamingAgent::lastOptions()['tools'] ?? null;
+        if ($attendu !== $transmises) {
+            throw new \RuntimeException(sprintf('Les fonctions transmises sont "%s", "%s" attendu.', json_encode($transmises, \JSON_THROW_ON_ERROR), json_encode($attendu, \JSON_THROW_ON_ERROR)));
+        }
+    }
+
     #[AfterScenario]
     public function shutdownKernel(): void
     {
@@ -256,6 +375,15 @@ final class SiteContext implements Context
 
     private function client(): ?KernelBrowser
     {
+        return $this->client;
+    }
+
+    private function clientRequis(): KernelBrowser
+    {
+        if (!$this->client instanceof KernelBrowser) {
+            throw new \RuntimeException('Aucun navigateur n\'a été initialisé.');
+        }
+
         return $this->client;
     }
 

@@ -35,3 +35,11 @@ Fonctionnalité: Conformité du site
 
   Scénario: Le site exige Symfony 8.1 ou supérieur
     Alors la version de Symfony devrait être au moins "8.1"
+
+  Scénario: Les modèles Qwen exécutent les outils dans la console IA
+    Soit la console IA dispose d'un catalogue de modèles Qwen
+    Quand j'ouvre la console IA
+    Alors le modèle "qwen36/qwen36-35b" y est proposé avec le support des outils
+    Quand j'envoie le message "Bonjour" au modèle "qwen36/qwen36-35b" avec l'outil "wikipedia"
+    Alors la demande est acceptée sans erreur de support des outils
+    Et les fonctions de l'outil "wikipedia" sont transmises au modèle "qwen36"

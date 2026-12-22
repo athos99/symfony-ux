@@ -565,6 +565,42 @@ final class TestAiControllerTest extends WebTestCase
         self::assertStringContainsString('"model":'.json_encode('qwen3-8b', \JSON_THROW_ON_ERROR), $body);
     }
 
+    /**
+     * Les plateformes Qwen n'exposent aucune capacité d'outils dans « /models »
+     * tout en exécutant les appels de fonctions : le catalogue les considère
+     * compatibles et un tour avec outils activés doit aboutir chez l'agent
+     * correspondant plutôt qu'être rejeté par le serveur.
+     */
+    #[\PHPUnit\Framework\Attributes\TestWith(['qwen36/qwen36-35b', 'qwen36', 'qwen36-35b'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['qwen38/qwen3-8b', 'qwen38', 'qwen3-8b'])]
+    public function testStreamEndpointAcceptsToolsForQwenModels(string $model, string $agentName, string $modelWithoutPrefix): void
+    {
+        StreamingAgent::$lastAgentName = null;
+
+        $kernel = self::bootKernel();
+        self::getContainer()->set(QwenModelCatalog::class, $this->qwenCatalog(
+            [['id' => 'qwen36-35b', 'name' => 'Qwen36 35B']],
+            [['id' => 'qwen3-8b', 'name' => 'Qwen3 8B']],
+        ));
+
+        $request = Request::create(
+            '/test_ai/stream',
+            'POST',
+            server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['message' => 'Bonjour', 'model' => $model, 'tools' => ['wikipedia']], \JSON_THROW_ON_ERROR),
+        );
+
+        $response = $kernel->handle($request);
+        ob_start();
+        $response->sendContent();
+        ob_end_clean();
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame($agentName, StreamingAgent::lastAgentName());
+        self::assertSame($modelWithoutPrefix, StreamingAgent::lastOptions()['model']);
+        self::assertSame(['wikipedia_search', 'wikipedia_article'], StreamingAgent::lastOptions()['tools']);
+    }
+
     public function testStreamEndpointRejectsUnknownQwenModel(): void
     {
         $client = self::createClient();
