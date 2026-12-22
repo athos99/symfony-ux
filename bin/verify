@@ -6,7 +6,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 MODE="full"
-CHECK_DB="no"
 CHECK_BROWSER="no"
 CHECK_COVERAGE="no"
 
@@ -15,12 +14,6 @@ for argument in "$@"; do
         --fast)
             MODE="fast"
             ;;
-        --with-db)
-            CHECK_DB="yes"
-            ;;
-        --skip-db)
-            CHECK_DB="no"
-            ;;
         --with-browser)
             CHECK_BROWSER="yes"
             ;;
@@ -28,7 +21,7 @@ for argument in "$@"; do
             CHECK_COVERAGE="yes"
             ;;
         -h|--help)
-            printf 'Usage: bin/verify [--fast] [--with-db|--skip-db] [--with-browser] [--with-coverage]\n'
+            printf 'Usage: bin/verify [--fast] [--with-browser] [--with-coverage]\n'
             exit 0
             ;;
         *)
@@ -65,16 +58,6 @@ run_step "Biome" yarn biome:check
 run_step "PHP CS Fixer" php vendor/bin/php-cs-fixer check --diff --no-interaction
 run_step "PHPStan" php vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 run_step "Rector" php vendor/bin/rector process --dry-run --no-progress-bar
-
-if [ "$CHECK_DB" = "yes" ]; then
-    run_step "Doctrine" php bin/console doctrine:schema:validate
-elif [ "$MODE" != "fast" ]; then
-    if php bin/console dbal:run-sql 'SELECT 1' >/dev/null 2>&1; then
-        run_step "Doctrine" php bin/console doctrine:schema:validate
-    else
-        printf '\nATTENTION : PostgreSQL est injoignable, validation Doctrine ignorée.\n' >&2
-    fi
-fi
 
 if [ "$MODE" != "fast" ]; then
     run_step "Assets" yarn build

@@ -14,6 +14,7 @@ Exécute toutes les commandes du projet dans **`php85`**, depuis `/var/www/symfo
 ```bash
 docker exec php85 bash -c 'cd /var/www/symfony-ux && bin/verify'
 ```
+Il n'y a pas de base de données dans cette application.
 
 Reprends cette forme pour les commandes ci-dessous. Installe les dépendances verrouillées avec `composer install` et `yarn install --frozen-lockfile`. Relance cette commande Yarn après un changement de `package.json` ou `yarn.lock`. Le navigateur Windows accède au site sur `http://localhost:1085/symfony-ux/public/`.
 
@@ -25,7 +26,7 @@ Reprends cette forme pour les commandes ci-dessous. Installe les dépendances ve
 | Pages publiques | `/` et `/test_ai`. Routes par attributs dans `src/Controller/`, vues dans `templates/`, tests fonctionnels dans `tests/Controller/`. Composer associe `App\` à `src/` et `App\Tests\` à `tests/`. |
 | Frontend | Entrée `assets/app.js`, contrôleurs dans `assets/controllers/`, Turbo dans `assets/controllers.json`. Reprise et Tailwind passent par `vite.config.js`. Tailwind CSS v4 détecte les sources automatiquement. Configure DaisyUI v5 et le thème `atelier` dans `assets/styles/app.css` avec `@import` et `@plugin`. |
 | Console IA | `src/Controller/TestAiController.php`, `src/Agent.php`, `templates/test_ai/`, `assets/controllers/test-ai_controller.js`, `assets/styles/test-ai.css`. Le flux SSE envoie le texte cumulé via Turbo, puis `usage` et `done`. La mémoire optionnelle utilise la session Symfony. En `test`, `config/services_test.yaml` injecte le double déterministe `tests/Mock/StreamingAgent.php`. En usage réel, Symfony lit `OPENROUTER_KEY`. |
-| Configuration et données | `config/packages/` et `config/services*.yaml`. PostgreSQL via `DATABASE_URL`, base de test suffixée par `_test` et, le cas échéant, `TEST_TOKEN`. Entités dans `src/Entity/`, dépôts dans `src/Repository/`, migrations dans `migrations/`. |
+| Configuration et données | `config/packages/` et `config/services*.yaml`.  base de test suffixée par `_test` et, le cas échéant, `TEST_TOKEN`. Entités dans `src/Entity/`, dépôts dans `src/Repository/`, migrations dans `migrations/`. |
 | Versions et qualité | `composer.json` cible Symfony `8.1.*` et déclare PHP `>=8.4`. Le FrameworkBundle verrouillé exige PHP `>=8.4.1`. Consulte `composer.lock` et `yarn.lock` pour les versions exactes. Les règles sont dans `.php-cs-fixer.dist.php`, `phpstan.neon` (niveau max), `rector.php`, `biome.json` et `phpunit.dist.xml`. |
 
 ### Assets et cache
@@ -38,7 +39,7 @@ Reprends cette forme pour les commandes ci-dessous. Installe les dépendances ve
 
 1. Ajoute un test pour chaque nouveau comportement ou correctif. Pour une route, un template ou un asset modifié, ajoute une couverture `WebTestCase` et vérifie la page concernée dans Playwright. Respecte le mode strict de Twig et les échecs sur avertissements, notices et dépréciations de PHPUnit.
 2. Après une modification de code, lance `bin/verify --fast`. Il exécute les linters Symfony, Biome, PHP CS Fixer, PHPStan, Rector, PHPUnit et Behat. Les scénarios Behat de site lisent les assets compilés. Lance `yarn build` si le build manque ou pointe vers Vite en mode développement.
-3. Avant de conclure, lance `bin/verify` sans option. Il ajoute les contrôles Composer et Yarn, les vérifications Git, la détection de PostgreSQL et le build. Si PostgreSQL est joignable, lance aussi `bin/verify --with-db` pour exiger la validation du schéma. Dans le script actuel, `--skip-db` annule le forçage et conserve la détection en mode complet.
+3. Avant de conclure, lance `bin/verify` sans option. Il ajoute les contrôles Composer et Yarn, les vérifications Git et le build.
 4. Si une vérification est bloquée, indique la commande, la cause observée et ce qui a pu être vérifié.
 
 | Besoin | Commande dans `php85` |
@@ -172,22 +173,14 @@ docker exec php85 bash -c "cd /var/www/symfony-ux && bin/verify --with-browser"
 # Vérification complète avant de conclure une tâche
 docker exec php85 bash -c "cd /var/www/symfony-ux && bin/verify"
 
-# Validation Doctrine forcée (échoue si PostgreSQL est injoignable)
-docker exec php85 bash -c "cd /var/www/symfony-ux && bin/verify --with-db"
-
-# Validation Doctrine ignorée explicitement
-docker exec php85 bash -c "cd /var/www/symfony-ux && bin/verify --skip-db"
-
 # Rapport de couverture de code (xdebug, écrit dans var/coverage/)
 docker exec php85 bash -c "cd /var/www/symfony-ux && bin/verify --with-coverage"
 ```
 
-Options disponibles : `--fast` (lint Symfony + PHPUnit, sans Composer, Git, Doctrine ni assets),
-`--with-db` (valide le schéma Doctrine et échoue si PostgreSQL est injoignable), `--skip-db`
-(ignore explicitement la validation Doctrine), `--with-browser` (smoke test Playwright ; le script
-démarre son serveur PHP local, ou utilise l'URL définie par `SMOKE_BASE_URL`), `--with-coverage`
-(exécute PHPUnit avec `XDEBUG_MODE=coverage`, génère un rapport texte et HTML dans `var/coverage/`),
-`--help`.
+Options disponibles : `--fast` (lint Symfony + PHPUnit, sans Composer, Git ni assets), `--with-browser`
+(smoke test Playwright ; le script démarre son serveur PHP local, ou utilise l'URL définie par
+`SMOKE_BASE_URL`), `--with-coverage` (exécute PHPUnit avec `XDEBUG_MODE=coverage`, génère un rapport
+texte et HTML dans `var/coverage/`), `--help`.
 
 Le harnais complet exécute `composer validate --strict --no-check-publish`, `composer audit --locked`
 (advisories de sécurité sur `composer.lock`), `composer check-platform-reqs` (PHP + extensions),
@@ -195,9 +188,9 @@ Le harnais complet exécute `composer validate --strict --no-check-publish`, `co
 `lint:container`, `lint:yaml config`, `lint:twig templates`, `lint:translations`, `lint:xliff`,
 `yarn biome:check` (Biome), `php-cs-fixer check` (PHP CS Fixer), `phpstan analyse` (PHPStan niveau max),
 `rector process --dry-run` (Rector), `yarn build`, puis `php bin/phpunit`.
-Il tente `doctrine:schema:validate` lorsque PostgreSQL est joignable ; sinon il affiche un avertissement.
+
 `composer outdated --direct` est exécuté en **avertissement non bloquant** (informations de mises à jour).
-La commande Kilo `/verif` lance ce harnais et transmet les mêmes options (`--fast`, `--with-db`, `--skip-db`).
+La commande Kilo `/verif` lance ce harnais et transmet les mêmes options (`--fast`, `--with-browser`, `--with-coverage`).
 
 Règles :
 
@@ -206,7 +199,7 @@ Règles :
 - Si la modification touche une route, un template ou un asset, ajouter un test fonctionnel
   `WebTestCase` et faire un smoke test Playwright sur la page concernée.
 - Ajouter un test à chaque nouveau comportement ou correctif ; ne pas modifier un test sans raison.
-- Si PostgreSQL est disponible, valider aussi le schéma Doctrine avec `--with-db`.
+
 
 
 - **Playwright** utilise `tests/browser/smoke.js` et démarre Symfony en `test` via `tests/browser/router.php`. Définis `SMOKE_BASE_URL` si un serveur est déjà disponible. Le smoke test couvre l’accueil, Stimulus et Tailwind, avec axe sur l’accueil. Pour la console IA, vérifie le parcours dédié avec le double de test. Si Chromium ou ses bibliothèques manquent dans `php85`, utilise `yarn playwright install chromium` et, au besoin, `yarn playwright install-deps chromium`.

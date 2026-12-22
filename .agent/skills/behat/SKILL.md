@@ -1,8 +1,7 @@
 ---
 
 name: behat
-description: >
-Instructions pour créer des scénarios Behat.
+description: Instructions pour créer des scénarios Behat.
 ---
 
 Tests PHP Behat

@@ -230,13 +230,6 @@
         transform: none;
     }
 
-    .btn:active:not(:disabled, .btn-disabled) {
-        transform: translateY(1px);
-        box-shadow:
-            0 1px 2px rgb(57 51 47 / 12%),
-            inset 0 2px 3px rgb(57 51 47 / 12%);
-    }
-
     .btn:disabled,
     .btn.btn-disabled {
         opacity: 0.48;
@@ -248,6 +241,13 @@
     .btn:focus-visible {
         outline: 2px solid #a66f59;
         outline-offset: 3px;
+    }
+
+    .btn:active:not(:disabled, .btn-disabled) {
+        transform: translateY(1px);
+        box-shadow:
+            0 1px 2px rgb(57 51 47 / 12%),
+            inset 0 2px 3px rgb(57 51 47 / 12%);
     }
 
     .card {
@@ -297,11 +297,13 @@
        écrase ses propres règles après @layer components, d'où l'!important. */
     .input,
     .textarea {
+        /* biome-ignore lint/complexity/noImportantStyles: !important volontaire — DaisyUI écrase ses règles après @layer components (cf. commentaire ci-dessus) */
         border: 1px solid var(--color-base-content) !important;
     }
 
     .input:focus-visible,
     .textarea:focus-visible {
+        /* biome-ignore lint/complexity/noImportantStyles: !important volontaire — idem ci-dessus */
         border-color: var(--color-primary) !important;
     }
 
@@ -347,6 +349,7 @@
         margin-bottom: 0.4rem;
     }
 
+    /* biome-ignore lint/style/noDescendingSpecificity: faux positif — margin-top seul, disjoint des états .btn */
     dialog.help-dialog .btn {
         margin-top: 1rem;
     }

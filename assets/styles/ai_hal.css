@@ -296,6 +296,11 @@
         box-shadow 160ms ease;
 }
 
+.hal-agent:focus-visible {
+    outline: 2px solid var(--hal-blue);
+    outline-offset: 2px;
+}
+
 .hal-agent:hover:not([aria-pressed='true']) {
     filter: brightness(1.05);
     transform: translateY(-1px);
@@ -303,11 +308,6 @@
 
 .hal-agent:active:not([aria-pressed='true']) {
     transform: translateY(1px);
-}
-
-.hal-agent:focus-visible {
-    outline: 2px solid var(--hal-blue);
-    outline-offset: 2px;
 }
 
 /* Bouton actif : le voyant s'allume en rouge HAL et le bouton devient
@@ -1444,10 +1444,6 @@
     transform: translateY(-1px);
 }
 
-.hal-btn:active:not(:disabled) {
-    transform: translateY(1px);
-}
-
 .hal-btn:focus-visible {
     outline: 2px solid var(--hal-green);
     outline-offset: 2px;
@@ -1459,6 +1455,10 @@
     cursor: not-allowed;
     transform: none;
     box-shadow: none;
+}
+
+.hal-btn:active:not(:disabled) {
+    transform: translateY(1px);
 }
 
 /* --- Pied de page (zone encadrée) ----------------------------------- */

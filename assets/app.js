@@ -1,6 +1,6 @@
 import { startStimulusApp } from '@symfony/reprise/stimulus';
 
-const app = startStimulusApp();
+startStimulusApp();
 
 /*
  * Welcome to your app's main JavaScript file!

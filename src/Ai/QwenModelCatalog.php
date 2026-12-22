@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ai;
 
+use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
@@ -35,6 +36,7 @@ final class QwenModelCatalog
         #[\SensitiveParameter] private readonly ?string $qwen38ApiKey,
         private readonly string $qwen36BaseUrl,
         private readonly string $qwen38BaseUrl,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -62,7 +64,13 @@ final class QwenModelCatalog
                 continue;
             }
 
-            $choices = [...$choices, ...$this->cache->get('qwen.models.'.hash('sha256', $platform['apiKey']), function (ItemInterface $item) use ($platform): array {
+            // Les deux plateformes peuvent partager la même clé : la clé de cache
+            // distingue l'identifiant de plateforme, une empreinte du `baseUrl`
+            // et une empreinte de la clé API, afin que deux entrées Qwen ne
+            // s'écrasent pas. Ni le `baseUrl` ni la clé ne figurent en clair.
+            $cacheKey = 'qwen.models.'.rtrim($platform['prefix'], '/').'.'.hash('sha256', $platform['baseUrl']).'.'.hash('sha256', $platform['apiKey']);
+
+            $choices = [...$choices, ...$this->cache->get($cacheKey, function (ItemInterface $item) use ($platform): array {
                 $item->expiresAfter(30);
 
                 try {
@@ -70,7 +78,9 @@ final class QwenModelCatalog
                         'auth_bearer' => $platform['apiKey'],
                         'max_duration' => 3,
                     ])->toArray();
-                } catch (ExceptionInterface) {
+                } catch (ExceptionInterface $e) {
+                    $this->logger->warning(\sprintf('%s : échec du chargement du catalogue des modèles.', ucfirst(rtrim($platform['prefix'], '/'))), ['exception' => $e]);
+
                     return [];
                 }
 
@@ -79,9 +89,23 @@ final class QwenModelCatalog
                     return [];
                 }
 
-                $item->expiresAfter(300);
+                $models = $this->textModels($data, $platform['prefix'], $platform['labelPrefix']);
 
-                return $this->textModels($data, $platform['prefix'], $platform['labelPrefix']);
+                // Une réponse sans modèle exploitable (données vides ou entièrement
+                // filtrées) peut être transitoire : elle n'est conservée que trente
+                // secondes, comme un échec, afin de retenter le rafraîchissement.
+                if ([] === $models) {
+                    return $models;
+                }
+
+                // La réponse valide ne périme jamais : les requêtes IA la réutilisent
+                // sans interroger de nouveau le fournisseur. Seul le chargement d'une
+                // page force un rafraîchissement (beta : \INF). Une entrée sans date
+                // d'expiration hérite de la durée de vie par défaut du pool
+                // (`cache.app`, nulle en production).
+                $item->expiresAfter(null);
+
+                return $models;
             }, beta: $refresh ? \INF : null)];
         }
 

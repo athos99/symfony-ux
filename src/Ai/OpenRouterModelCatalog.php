@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ai;
 
+use Psr\Log\LoggerInterface;
 use Symfony\AI\Platform\Bridge\Generic\CompletionsModel;
 use Symfony\AI\Platform\Bridge\OpenRouter\AbstractOpenRouterModelCatalog;
 use Symfony\AI\Platform\Capability;
@@ -30,6 +31,7 @@ final class OpenRouterModelCatalog extends AbstractOpenRouterModelCatalog
         private readonly HttpClientInterface $httpClient,
         private readonly CacheInterface $cache,
         #[\SensitiveParameter] private readonly ?string $apiKey,
+        private readonly LoggerInterface $logger,
     ) {
         parent::__construct();
     }
@@ -86,7 +88,9 @@ final class OpenRouterModelCatalog extends AbstractOpenRouterModelCatalog
                     'auth_bearer' => $this->apiKey,
                     'max_duration' => 3,
                 ])->toArray();
-            } catch (ExceptionInterface) {
+            } catch (ExceptionInterface $e) {
+                $this->logger->warning('OpenRouter : échec du chargement du catalogue des modèles gratuits.', ['exception' => $e]);
+
                 return [];
             }
 
@@ -95,9 +99,23 @@ final class OpenRouterModelCatalog extends AbstractOpenRouterModelCatalog
                 return [];
             }
 
-            $item->expiresAfter(300);
+            $models = $this->freeTextModels($data);
 
-            return $this->freeTextModels($data);
+            // Une réponse sans modèle exploitable (données vides ou entièrement
+            // filtrées) peut être transitoire : elle n'est conservée que trente
+            // secondes, comme un échec, afin de retenter le rafraîchissement.
+            if ([] === $models) {
+                return $models;
+            }
+
+            // La réponse valide ne périme jamais : les requêtes IA la réutilisent
+            // sans interroger de nouveau le fournisseur. Seul le chargement d'une
+            // page force un rafraîchissement (beta : \INF). Une entrée sans date
+            // d'expiration hérite de la durée de vie par défaut du pool
+            // (`cache.app`, nulle en production).
+            $item->expiresAfter(null);
+
+            return $models;
         }, beta: $refresh ? \INF : null);
     }
 

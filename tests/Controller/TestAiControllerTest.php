@@ -11,11 +11,13 @@ use App\Ai\OpenRouterModelCatalog;
 use App\Ai\QwenModelCatalog;
 use App\Kernel;
 use App\Tests\Mock\StreamingAgent;
+use Psr\Log\NullLogger;
 use Symfony\AI\Platform\Message\Content\Text;
 use Symfony\AI\Platform\Message\MessageBag;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Definition;
@@ -271,7 +273,7 @@ final class TestAiControllerTest extends WebTestCase
             new MockResponse(json_encode(['data' => [$model + ['id' => 'demo/ancien:free']]], \JSON_THROW_ON_ERROR)),
             new MockResponse(json_encode(['data' => [$model + ['id' => 'demo/nouveau:free']]], \JSON_THROW_ON_ERROR)),
         ]);
-        $catalog = new OpenRouterModelCatalog($httpClient, new ArrayAdapter(), 'cle-de-test');
+        $catalog = new OpenRouterModelCatalog($httpClient, new ArrayAdapter(), 'cle-de-test', new NullLogger());
         self::getContainer()->set(OpenRouterModelCatalog::class, $catalog);
         self::assertArrayHasKey('demo/ancien:free', $catalog->choices());
 
@@ -284,6 +286,56 @@ final class TestAiControllerTest extends WebTestCase
         self::assertSame(2, $httpClient->getRequestsCount());
     }
 
+    public function testStreamEndpointDoesNotRefreshTheModelCatalogs(): void
+    {
+        $clock = new MockClock();
+        $cache = new ArrayAdapter(clock: $clock);
+        // Chaque fournisseur renvoie une réponse valide (au moins un modèle) :
+        // une réponse sans modèle exploitable ne serait conservée que trente
+        // secondes et serait interrogée de nouveau après une heure.
+        $openRouterBody = json_encode(['data' => [
+            ['id' => 'demo/vega:free', 'name' => 'Vega (gratuit)', 'pricing' => ['prompt' => '0', 'completion' => '0'], 'architecture' => ['input_modalities' => ['text'], 'output_modalities' => ['text']]],
+        ]], \JSON_THROW_ON_ERROR);
+        $openRouterClient = new MockHttpClient(static fn (): MockResponse => new MockResponse($openRouterBody));
+        $kiloCodeClient = new MockHttpClient(static fn (): MockResponse => new MockResponse('{"data":[{"id":"demo/kilo:free","name":"Kilo (gratuit)","isFree":true,"architecture":{"input_modalities":["text"],"output_modalities":["text"]}}]}'));
+        $openCodeClient = new MockHttpClient(static fn (): MockResponse => new MockResponse('{"data":[{"id":"demo/code:free","name":"OpenCode (gratuit)","cost":{"text":{"input":{"price":0},"output":{"price":0}}},"modalities":{"input":["text"],"output":["text"]}}]}'));
+        $qwenClient = new MockHttpClient(static fn (): MockResponse => new MockResponse('{"data":[{"id":"demo/gratuit","name":"Démo"}]}'));
+
+        $kernel = self::bootKernel();
+        self::getContainer()->set(OpenRouterModelCatalog::class, new OpenRouterModelCatalog($openRouterClient, $cache, 'cle-de-test', new NullLogger()));
+        self::getContainer()->set(KiloCodeModelCatalog::class, new KiloCodeModelCatalog($kiloCodeClient, $cache, 'cle-de-test', new NullLogger()));
+        self::getContainer()->set(OpenCodeModelCatalog::class, new OpenCodeModelCatalog($openCodeClient, $cache, 'cle-de-test', new NullLogger()));
+        self::getContainer()->set(QwenModelCatalog::class, new QwenModelCatalog($qwenClient, $cache, 'cle-qwen36', 'cle-qwen38', 'https://qwen36.example.test/v1', 'https://qwen38.example.test/v1', new NullLogger()));
+
+        // L'ouverture de la page interroge chaque catalogue une fois.
+        $kernel->handle(Request::create('/test_ai'));
+        self::assertSame(1, $openRouterClient->getRequestsCount());
+        self::assertSame(1, $kiloCodeClient->getRequestsCount());
+        self::assertSame(1, $openCodeClient->getRequestsCount());
+        self::assertSame(2, $qwenClient->getRequestsCount());
+
+        // Une heure plus tard, une requête IA valide le modèle depuis le cache
+        // sans rafraîchir les catalogues.
+        $clock->sleep(3600);
+
+        $request = Request::create(
+            '/test_ai/stream',
+            'POST',
+            server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['message' => 'Bonjour', 'model' => 'demo/vega:free'], \JSON_THROW_ON_ERROR),
+        );
+        $response = $kernel->handle($request);
+        ob_start();
+        $response->sendContent();
+        ob_end_clean();
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame(1, $openRouterClient->getRequestsCount());
+        self::assertSame(1, $kiloCodeClient->getRequestsCount());
+        self::assertSame(1, $openCodeClient->getRequestsCount());
+        self::assertSame(2, $qwenClient->getRequestsCount());
+    }
+
     public function testPageKeepsAutomaticModeWhenTheCatalogIsUnavailable(): void
     {
         $client = self::createClient();
@@ -291,6 +343,7 @@ final class TestAiControllerTest extends WebTestCase
             new MockHttpClient(new MockResponse('', ['http_code' => 503])),
             new ArrayAdapter(),
             'cle-de-test',
+            new NullLogger(),
         ));
         $client->request('GET', '/test_ai');
 
@@ -365,6 +418,7 @@ final class TestAiControllerTest extends WebTestCase
             new MockHttpClient(new MockResponse(json_encode(['data' => $records], \JSON_THROW_ON_ERROR))),
             new ArrayAdapter(),
             'cle-de-test',
+            new NullLogger(),
         );
     }
 
@@ -434,6 +488,7 @@ final class TestAiControllerTest extends WebTestCase
             new MockHttpClient(new MockResponse(json_encode(['data' => $records], \JSON_THROW_ON_ERROR))),
             new ArrayAdapter(),
             'cle-de-test',
+            new NullLogger(),
         );
     }
 
@@ -540,6 +595,7 @@ final class TestAiControllerTest extends WebTestCase
             'cle-de-test-qwen38',
             'https://qwen36.example.test/v1',
             'https://qwen38.example.test/v1',
+            new NullLogger(),
         );
     }
 
